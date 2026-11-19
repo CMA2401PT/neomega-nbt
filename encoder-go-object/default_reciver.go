@@ -293,7 +293,8 @@ func NewAnyListConstructor(rv reflect.Value, opt EncodeOption) ListConstructor {
 }
 
 func (c *AnyListConstructor) NonTypedEmptyList() error {
-	c.postponeReciver.Set(reflect.ValueOf([]any{}))
+	// 接收器会被列表元素复用；暂存切片可能仍是上一项的具体类型，空值应直接交给调用方。
+	c.anyRV.Set(reflect.ValueOf([]any{}))
 	return nil
 }
 
