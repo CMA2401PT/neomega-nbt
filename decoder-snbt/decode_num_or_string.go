@@ -2,98 +2,94 @@ package decoder_snbt
 
 import (
 	"fmt"
+
 	nbt "neomega-nbt"
 	"neomega-nbt/decoder-snbt/tokens"
 	"neomega-nbt/decoder-snbt/tokens/number"
 	"neomega-nbt/decoder-snbt/tokens/string_token"
 )
 
+// DecodeNumOrString 读出一个数字或字符串，将其类型和值依次交付，并保留后续输入。
 func DecodeNumOrString(
-	snbt []uint8, encoder nbt.EncoderHighLevel,
+	snbt []byte, encoder nbt.EncoderHighLevel,
 	onKnownValuetype func(nbt.HighLevelValueType) error,
 	valuePos nbt.ValuePos,
-) (
-	rest []uint8, // 剩余的不属于此 snbt 部分的内容
-	err error,
-) {
-	origSnbt := snbt
-	number := &number.NumberFinity{}
-	var ok bool
-	snbt, ok = tokens.MatchToken(snbt, number)
-	if ok {
-		// 尝试继续作为一个 string 读取
-		_, ok = tokens.MatchToken(snbt, &string_token.AnyString{
-			Reciver: func(b byte) {},
-		})
-		if !ok {
-			// 是数字
-			switch number.DataType {
-			case 0:
-				if err := onKnownValuetype(nbt.TrivialInt); err != nil {
-					return snbt, err
-				}
-				if err := encoder.WriteInt32(number.Val().(int32), valuePos); err != nil {
-					return snbt, err
-				}
-			case 1:
-				if err := onKnownValuetype(nbt.TrivialByte); err != nil {
-					return snbt, err
-				}
-				if err := encoder.WriteInt8(number.Val().(int8), valuePos); err != nil {
-					return snbt, err
-				}
-			case 2:
-				if err := onKnownValuetype(nbt.TrivialShort); err != nil {
-					return snbt, err
-				}
-				if err := encoder.WriteInt16(number.Val().(int16), valuePos); err != nil {
-					return snbt, err
-				}
-			case 3:
-				if err := onKnownValuetype(nbt.TrivialLong); err != nil {
-					return snbt, err
-				}
-				if err := encoder.WriteInt64(number.Val().(int64), valuePos); err != nil {
-					return snbt, err
-				}
-			case 4:
-				if err := onKnownValuetype(nbt.TrivialFloat); err != nil {
-					return snbt, err
-				}
-				if err := encoder.WriteFloat32(number.Val().(float32), valuePos); err != nil {
-					return snbt, err
-				}
-			case 5:
-				if err := onKnownValuetype(nbt.TrivialDouble); err != nil {
-					return snbt, err
-				}
-				if err := encoder.WriteFloat64(number.Val().(float64), valuePos); err != nil {
-					return snbt, err
-				}
-			default:
-				panic(fmt.Errorf("should be a know type, but get: %v", number.Val()))
-			}
-			return snbt, nil
+) ([]byte, error) {
+	end := 0
+	for end < len(snbt) && string_token.AcceptUnwrapStringFeed(snbt[end]) {
+		end++
+	}
+	literal, rest := snbt[:end], snbt[end:]
+	if value := parseNumberLiteral(literal); value != nil && !startsQuotedString(rest) {
+		switch v := value.(type) {
+		case int32:
+			return rest, writeNumber(nbt.TrivialInt, v, valuePos, onKnownValuetype, encoder.WriteInt32)
+		case int8:
+			return rest, writeNumber(nbt.TrivialByte, v, valuePos, onKnownValuetype, encoder.WriteInt8)
+		case int16:
+			return rest, writeNumber(nbt.TrivialShort, v, valuePos, onKnownValuetype, encoder.WriteInt16)
+		case int64:
+			return rest, writeNumber(nbt.TrivialLong, v, valuePos, onKnownValuetype, encoder.WriteInt64)
+		case float32:
+			return rest, writeNumber(nbt.TrivialFloat, v, valuePos, onKnownValuetype, encoder.WriteFloat32)
+		case float64:
+			return rest, writeNumber(nbt.TrivialDouble, v, valuePos, onKnownValuetype, encoder.WriteFloat64)
 		}
 	}
 
-	// 当确定是一个没有包裹的 string 时:
-	// 先恢复原样
-	snbt = origSnbt
-	var out []uint8
 	if err := onKnownValuetype(nbt.TrivialString); err != nil {
 		return snbt, err
 	}
-	snbt, ok = tokens.MatchToken(snbt, &string_token.AnyString{
-		Reciver: func(b byte) {
-			out = append(out, b)
-		},
-	})
-	if ok {
-		err = encoder.WriteString(string(out), valuePos)
-		return snbt, err
-	} else {
-		err = fmt.Errorf("not a valid string or number: %v", string(snbt))
-		return snbt, err
+	if end != 0 {
+		return rest, encoder.WriteString(string(literal), valuePos)
 	}
+	// 直接调用本入口时也可以传入带引号的字符串。
+	var out []byte
+	rest, ok := tokens.MatchToken(snbt, &string_token.AnyString{Reciver: func(b byte) { out = append(out, b) }})
+	if !ok {
+		return rest, fmt.Errorf("not a valid string or number: %v", string(rest))
+	}
+	return rest, encoder.WriteString(string(out), valuePos)
+}
+
+// 先报告类型，让接收端准备目标位置，成功后才交付对应位宽的值。
+func writeNumber[T int8 | int16 | int32 | int64 | float32 | float64](
+	kind nbt.HighLevelValueType, value T, pos nbt.ValuePos,
+	announce func(nbt.HighLevelValueType) error, write func(T, nbt.ValuePos) error,
+) error {
+	if err := announce(kind); err != nil {
+		return err
+	}
+	return write(value, pos)
+}
+
+// 整个裸词匹配数字时返回其值，否则返回 nil。123e 和 123abc 都作为字符串交付。
+func parseNumberLiteral(literal []byte) any {
+	var parsed number.NumberFinity
+	for i, b := range literal {
+		status := parsed.Feed(b)
+		switch status {
+		case tokens.RET_TERM_FAIL:
+			return nil
+		case tokens.RET_TERM_OK:
+			if i+1 != len(literal) {
+				return nil
+			}
+			return parsed.Val()
+		case tokens.RET_OK:
+			if i+1 == len(literal) {
+				return parsed.Val()
+			}
+		}
+	}
+	return nil
+}
+
+// 前缀解析保留原有分词约定：数字紧接完整的引号字符串时，前一个裸词也按字符串交付。
+func startsQuotedString(rest []byte) bool {
+	if len(rest) == 0 || (rest[0] != '"' && rest[0] != '\'') {
+		return false
+	}
+	_, ok := tokens.MatchToken(rest, &string_token.AnyString{Reciver: func(byte) {}})
+	return ok
 }

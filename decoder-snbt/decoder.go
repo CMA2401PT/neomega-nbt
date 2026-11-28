@@ -20,14 +20,15 @@ func DecodeSnbtTo(
 	rest []uint8, // 剩余的不属于此 snbt 部分的内容
 	err error,
 ) {
-	if emptyCheck(snbt) {
+	value := consumeWhiteSpace(snbt)
+	if len(value) == 0 {
 		if !opt.AllowEmpty {
 			return snbt, errors.New("empty snbt")
 		} else {
 			return snbt, nil
 		}
 	}
-	return DecodeSnbtValue(snbt, encoder, func(hlvt nbt.HighLevelValueType) error {
+	return DecodeSnbtValue(value, encoder, func(hlvt nbt.HighLevelValueType) error {
 		// 当知道元素类型时，写入根标签
 		return encoder.WriteRootTag(opt.RootTag, hlvt)
 	}, nbt.ValuePosCompoundOrRoot)
@@ -44,39 +45,39 @@ func DecodeSnbtValue(
 	err error,
 ) {
 	snbt = consumeWhiteSpace(snbt)
-	snbt, leftType := leftBracket(snbt)
-	switch leftType {
-	case ltByteArr: // [B;
+	snbt, prefix := readValuePrefix(snbt)
+	switch prefix {
+	case prefixByteArray: // [B;
 		if err := onKnownValuetype(nbt.ComplexByteArray); err != nil {
 			return snbt, err
 		}
 		return DecodeNumArray(snbt, encoder, nbt.TrivialByte)
-	case ltIntArr: // [I;
+	case prefixIntArray: // [I;
 		if err := onKnownValuetype(nbt.ComplexIntArray); err != nil {
 			return snbt, err
 		}
 		return DecodeNumArray(snbt, encoder, nbt.TrivialInt)
-	case ltLongArr: // [L;
+	case prefixLongArray: // [L;
 		if err := onKnownValuetype(nbt.ComplexLongArray); err != nil {
 			return snbt, err
 		}
 		return DecodeNumArray(snbt, encoder, nbt.TrivialLong)
-	case ltCompound: // {
+	case prefixCompound: // {
 		if err := onKnownValuetype(nbt.ComplexCompound); err != nil {
 			return snbt, err
 		}
 		return DecodeCompound(snbt, encoder, valuePos)
-	case ltList: // [
+	case prefixList: // [
 		if err := onKnownValuetype(nbt.ComplexList); err != nil {
 			return snbt, err
 		}
 		return DecodeList(snbt, encoder)
-	case ltDoubleQString: // "
+	case prefixDoubleQuote: // "
 		if err := onKnownValuetype(nbt.TrivialString); err != nil {
 			return snbt, err
 		}
 		return DecodeDoubleQString(snbt, encoder, valuePos)
-	case ltSingleQString: // '
+	case prefixSingleQuote: // '
 		if err := onKnownValuetype(nbt.TrivialString); err != nil {
 			return snbt, err
 		}

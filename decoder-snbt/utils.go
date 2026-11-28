@@ -1,42 +1,52 @@
 package decoder_snbt
 
-import (
-	"neomega-nbt/decoder-snbt/tokens"
-	"neomega-nbt/decoder-snbt/tokens/left_barcket"
-	whitespace "neomega-nbt/decoder-snbt/tokens/white_space"
-)
-
-func emptyCheck(snbt []uint8) bool {
-	return len(consumeWhiteSpace(snbt)) == 0
+// 跳过 SNBT 接受的六种 ASCII 空白，返回从第一个非空白字节开始的输入。
+func consumeWhiteSpace(snbt []byte) []byte {
+	for i, b := range snbt {
+		if b != ' ' && (b < '\t' || b > '\r') {
+			return snbt[i:]
+		}
+	}
+	return snbt[len(snbt):]
 }
 
-func consumeWhiteSpace(snbt []uint8) []uint8 {
-	snbt, _ = tokens.MatchToken(snbt, whitespace.FinityVariyLenWhiteSpace{})
-	return snbt
-}
-
-type leftType uint8
+type valuePrefix uint8
 
 const (
-	ltUnknown       = leftType(0)
-	ltByteArr       = leftType(5)
-	ltIntArr        = leftType(6)
-	ltLongArr       = leftType(7)
-	ltCompound      = leftType(3)
-	ltList          = leftType(4)
-	ltDoubleQString = leftType(1)
-	ltSingleQString = leftType(2)
+	prefixBare valuePrefix = iota
+	prefixByteArray
+	prefixIntArray
+	prefixLongArray
+	prefixCompound
+	prefixList
+	prefixDoubleQuote
+	prefixSingleQuote
 )
 
-func leftBracket(snbt []uint8) (
-	rest []uint8,
-	lt leftType,
-) {
-	lb := &left_barcket.LeftBrackerFinity{}
-	var ok bool
-	rest, ok = tokens.MatchToken(snbt, lb)
-	if !ok {
-		return snbt, ltUnknown
+// 只有完整的 [B;、[I; 或 [L; 才开始数值数组，其余左方括号都开始普通列表。
+func readValuePrefix(s []byte) ([]byte, valuePrefix) {
+	if len(s) == 0 {
+		return s, prefixBare
 	}
-	return rest, leftType(lb.ContainerType)
+	switch s[0] {
+	case '"':
+		return s[1:], prefixDoubleQuote
+	case '\'':
+		return s[1:], prefixSingleQuote
+	case '{':
+		return s[1:], prefixCompound
+	case '[':
+		if len(s) >= 3 && s[2] == ';' {
+			switch s[1] {
+			case 'B':
+				return s[3:], prefixByteArray
+			case 'I':
+				return s[3:], prefixIntArray
+			case 'L':
+				return s[3:], prefixLongArray
+			}
+		}
+		return s[1:], prefixList
+	}
+	return s, prefixBare
 }

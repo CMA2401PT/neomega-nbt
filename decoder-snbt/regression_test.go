@@ -5,6 +5,7 @@ import (
 	nbt "neomega-nbt"
 	decoder "neomega-nbt/decoder-snbt"
 	shim "neomega-nbt/encoder-shim"
+	snbt "neomega-nbt/encoder-snbt"
 	"testing"
 )
 
@@ -32,5 +33,56 @@ func TestLeadingWhitespaceAndRest(t *testing.T) {
 	}
 	if string(rest) != " suffix" {
 		t.Fatalf("got rest %q", rest)
+	}
+}
+
+// 前缀读取要同时保留实际类型和剩余输入，尤其是只有开头看起来像数字的裸词。
+func TestNumberOrStringBoundaries(t *testing.T) {
+	for _, tc := range []struct {
+		input      string
+		kind       nbt.HighLevelValueType
+		text, rest string
+	}{
+		{"123,", nbt.TrivialInt, "123", ","},
+		{"123e,", nbt.TrivialString, `"123e"`, ","},
+		{"123abc]", nbt.TrivialString, `"123abc"`, "]"},
+		{"1_2s}", nbt.TrivialShort, "12s", "}"},
+		{"12_,", nbt.TrivialString, `"12_"`, ","},
+		{"-2.5e-1f ", nbt.TrivialFloat, "-0.25f", " "},
+		{"TrUe ", nbt.TrivialByte, "1b", " "},
+		{"true中文", nbt.TrivialString, `"true中文"`, ""},
+		{"123'next'", nbt.TrivialString, `"123"`, "'next'"},
+		{"123'open", nbt.TrivialInt, "123", "'open"},
+		{"'hello world',", nbt.TrivialString, `"hello world"`, ","},
+	} {
+		t.Run(tc.input, func(t *testing.T) {
+			encoder, output := snbt.NewEncoderToBytes(nil)
+			var kind nbt.HighLevelValueType
+			rest, err := decoder.DecodeNumOrString([]byte(tc.input), encoder, func(k nbt.HighLevelValueType) error {
+				kind = k
+				return nil
+			}, nbt.ValuePosCompoundOrRoot)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if kind != tc.kind || string(output()) != tc.text || string(rest) != tc.rest {
+				t.Fatalf("得到类型 %v、值 %q、剩余 %q", kind, output(), rest)
+			}
+		})
+	}
+}
+
+func TestContainerPrefixes(t *testing.T) {
+	for _, tc := range []struct{ input, text string }{
+		{" \t\n\v\f\r[B;1]", "[B; 1]"},
+		{"[I;2]", "[I; 2]"},
+		{"[L;3]", "[L; 3]"},
+		{"[B, I, L]", `["B", "I", "L"]`},
+	} {
+		encoder, output := snbt.NewEncoderToBytes(nil)
+		rest, err := decoder.DecodeSnbtTo([]byte(tc.input), encoder, decoder.DecodeOption{})
+		if err != nil || len(rest) != 0 || string(output()) != tc.text {
+			t.Errorf("%q 得到 %q，剩余 %q，错误 %v", tc.input, output(), rest, err)
+		}
 	}
 }

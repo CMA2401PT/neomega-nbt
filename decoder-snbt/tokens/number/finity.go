@@ -17,41 +17,67 @@ type NumberFinity struct {
 	exp        int32
 }
 
+// 无后缀的整数默认为 Int。编号沿用 NumberFinity.DataType 的公开取值。
+const (
+	intLiteral int8 = iota
+	byteLiteral
+	shortLiteral
+	longLiteral
+	floatLiteral
+	doubleLiteral
+)
+
+// 编号按数字规则中 # 标记的出现顺序排列，与生成的 NumberFeed 一致。
+const (
+	markNegative uint8 = iota
+	markIntegerDigit
+	markByteSuffix
+	markShortSuffix
+	markLongSuffix
+	markFraction
+	markNegativeExponent
+	markExponentDigit
+	markFloatSuffix
+	markDoubleSuffix
+	markTrue
+	markFalse
+)
+
 func (o *NumberFinity) handleMark(b, m uint8) {
 	switch m {
-	case 0:
+	case markNegative:
 		o.neg = true
-	case 1:
+	case markIntegerDigit:
 		o.baseVal = o.baseVal * 10
 		o.baseVal += int64(b - '0')
-	case 2:
-		o.DataType = 1
-	case 3:
-		o.DataType = 2
-	case 4:
-		o.DataType = 3
-	case 5:
-		o.DataType = 5
+	case markByteSuffix:
+		o.DataType = byteLiteral
+	case markShortSuffix:
+		o.DataType = shortLiteral
+	case markLongSuffix:
+		o.DataType = longLiteral
+	case markFraction:
+		o.DataType = doubleLiteral
 		if b != '.' {
 			o.tailOffset += 1
 			o.tailVal = o.tailVal * 10
 			o.tailVal += int64(b - '0')
 		}
-	case 6:
+	case markNegativeExponent:
 		o.negExp = true
-	case 7:
-		o.DataType = 5
+	case markExponentDigit:
+		o.DataType = doubleLiteral
 		o.exp = o.exp * 10
 		o.exp += int32(b - '0')
-	case 8:
-		o.DataType = 4
-	case 9:
-		o.DataType = 5
-	case 10:
-		o.DataType = 1
+	case markFloatSuffix:
+		o.DataType = floatLiteral
+	case markDoubleSuffix:
+		o.DataType = doubleLiteral
+	case markTrue:
+		o.DataType = byteLiteral
 		o.baseVal = 1
-	case 11:
-		o.DataType = 1
+	case markFalse:
+		o.DataType = byteLiteral
 		o.baseVal = 0
 	}
 }
@@ -60,39 +86,23 @@ func (o *NumberFinity) Feed(b byte) tokens.Status {
 	if b == '_' {
 		return tokens.RET_FEED_MORE
 	}
-	nextMarkTermAccept := NumberFeed(o.state, b)
-	o.state = uint8(nextMarkTermAccept >> 8)
-
-	if termOrAcc := nextMarkTermAccept & 0x3; termOrAcc != 0 {
-		switch termOrAcc {
-		case 0x3:
-			if nextMarkTermAccept&0x80 == 0 {
-				m := uint8(nextMarkTermAccept) >> 2
-				o.handleMark(b, m)
-			}
-			return tokens.RET_TERM_OK
-		case 0x2:
-			return tokens.RET_TERM_FAIL
-		case 0x1:
-			if nextMarkTermAccept&0x80 == 0 {
-				m := uint8(nextMarkTermAccept) >> 2
-				o.handleMark(b, m)
-			}
-			return tokens.RET_OK
-		}
+	transition := NumberFeed(o.state, b)
+	o.state = uint8(transition >> 8)
+	// 低两位依次记录接受、终止标志。0x80 表示本次转移没有数值动作。
+	status := [...]tokens.Status{
+		tokens.RET_FEED_MORE, tokens.RET_OK, tokens.RET_TERM_FAIL, tokens.RET_TERM_OK,
+	}[transition&3]
+	if status != tokens.RET_TERM_FAIL && transition&0x80 == 0 {
+		o.handleMark(b, uint8(transition)>>2)
 	}
-	if nextMarkTermAccept&0x80 == 0 {
-		m := uint8(nextMarkTermAccept) >> 2
-		o.handleMark(b, m)
-	}
-	return tokens.RET_FEED_MORE
+	return status
 }
 func (o *NumberFinity) AcceptZero() bool {
 	return false
 }
 
 func (o *NumberFinity) IsInt32Overflow() bool {
-	if o.DataType != 0 {
+	if o.DataType != intLiteral {
 		return false
 	}
 	return int64(int32(o.baseVal)) != o.baseVal
@@ -104,20 +114,20 @@ func (o *NumberFinity) Val() any {
 		o.tailVal = -o.tailVal
 	}
 	switch o.DataType {
-	case 0:
+	case intLiteral:
 		return int32(o.baseVal)
-	case 1:
+	case byteLiteral:
 		return int8(o.baseVal)
-	case 2:
+	case shortLiteral:
 		return int16(o.baseVal)
-	case 3:
+	case longLiteral:
 		return int64(o.baseVal)
-	case 4:
+	case floatLiteral:
 		if o.negExp {
 			o.exp = -o.exp
 		}
 		return ((float32(o.baseVal) + (float32(o.tailVal) * float32(math.Pow10(-int(o.tailOffset))))) * float32(math.Pow10(int(o.exp))))
-	case 5:
+	case doubleLiteral:
 		if o.negExp {
 			o.exp = -o.exp
 		}

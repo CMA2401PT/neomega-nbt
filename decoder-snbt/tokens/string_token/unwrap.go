@@ -16,25 +16,9 @@ func (o *UnwrapString) Feed(b byte) tokens.Status {
 }
 
 func AcceptUnwrapStringFeed(b byte) bool {
-	switch b >> 6 {
-	case 0:
-		if (1<<((b<<2)>>2))&288063250384289792 > 0 {
-			return true
-		}
-	case 1:
-		if (1<<((b<<2)>>2))&576460745995190270 > 0 {
-			return true
-		}
-	case 2:
-		if (uint64(1)<<((b<<2)>>2))&18446744073709551615 > 0 {
-			return true
-		}
-	case 3:
-		if (uint64(1)<<((b<<2)>>2))&18446744073709551615 > 0 {
-			return true
-		}
-	}
-	return false
+	// 非 ASCII 字节直接属于裸字符串，UTF-8 文本按原字节保留。
+	return b >= 0x80 || b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' ||
+		b >= '0' && b <= '9' || b == '+' || b == '-' || b == '.' || b == '_'
 }
 func (o *UnwrapString) AcceptZero() bool {
 	return false
