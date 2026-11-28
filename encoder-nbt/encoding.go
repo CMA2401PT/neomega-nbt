@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"math"
+
 	seq_io "neomega-nbt/seq-io"
 )
 
@@ -33,9 +34,9 @@ func (err FailedWriteError) Error() string {
 
 // WriteInt16 ...
 func (LittleEndian[W]) WriteInt16(w W, x int16) error {
-	var b [2]byte
+	var b [8]byte
 	binary.LittleEndian.PutUint16(b[:], uint16(x))
-	if err := w.Write(b[:]); err != nil {
+	if err := seq_io.WriteFixed(w, b, 2); err != nil {
 		return FailedWriteError{Err: err, Op: "WriteInt16"}
 	}
 	return nil
@@ -43,9 +44,9 @@ func (LittleEndian[W]) WriteInt16(w W, x int16) error {
 
 // WriteInt32 ...
 func (LittleEndian[W]) WriteInt32(w W, x int32) error {
-	var b [4]byte
+	var b [8]byte
 	binary.LittleEndian.PutUint32(b[:], uint32(x))
-	if err := w.Write(b[:]); err != nil {
+	if err := seq_io.WriteFixed(w, b, 4); err != nil {
 		return FailedWriteError{Err: err, Op: "WriteInt32"}
 	}
 	return nil
@@ -55,7 +56,7 @@ func (LittleEndian[W]) WriteInt32(w W, x int32) error {
 func (LittleEndian[W]) WriteInt64(w W, x int64) error {
 	var b [8]byte
 	binary.LittleEndian.PutUint64(b[:], uint64(x))
-	if err := w.Write(b[:]); err != nil {
+	if err := seq_io.WriteFixed(w, b, 8); err != nil {
 		return FailedWriteError{Err: err, Op: "WriteInt64"}
 	}
 	return nil
@@ -63,9 +64,9 @@ func (LittleEndian[W]) WriteInt64(w W, x int64) error {
 
 // WriteFloat32 ...
 func (LittleEndian[W]) WriteFloat32(w W, x float32) error {
-	var b [4]byte
+	var b [8]byte
 	binary.LittleEndian.PutUint32(b[:], math.Float32bits(x))
-	if err := w.Write(b[:]); err != nil {
+	if err := seq_io.WriteFixed(w, b, 4); err != nil {
 		return FailedWriteError{Err: err, Op: "WriteFloat32"}
 	}
 	return nil
@@ -75,7 +76,7 @@ func (LittleEndian[W]) WriteFloat32(w W, x float32) error {
 func (LittleEndian[W]) WriteFloat64(w W, x float64) error {
 	var b [8]byte
 	binary.LittleEndian.PutUint64(b[:], math.Float64bits(x))
-	if err := w.Write(b[:]); err != nil {
+	if err := seq_io.WriteFixed(w, b, 8); err != nil {
 		return FailedWriteError{Err: err, Op: "WriteFloat64"}
 	}
 	return nil
@@ -100,9 +101,9 @@ type BigEndian[W seq_io.Writer] struct{}
 
 // WriteInt16 ...
 func (BigEndian[W]) WriteInt16(w W, x int16) error {
-	b := make([]byte, 2)
-	binary.BigEndian.PutUint16(b, uint16(x))
-	if err := w.Write(b); err != nil {
+	var b [8]byte
+	binary.BigEndian.PutUint16(b[:], uint16(x))
+	if err := seq_io.WriteFixed(w, b, 2); err != nil {
 		return FailedWriteError{Err: err, Op: "WriteInt16"}
 	}
 	return nil
@@ -110,9 +111,9 @@ func (BigEndian[W]) WriteInt16(w W, x int16) error {
 
 // WriteInt32 ...
 func (BigEndian[W]) WriteInt32(w W, x int32) error {
-	b := make([]byte, 4)
-	binary.BigEndian.PutUint32(b, uint32(x))
-	if err := w.Write(b[:]); err != nil {
+	var b [8]byte
+	binary.BigEndian.PutUint32(b[:], uint32(x))
+	if err := seq_io.WriteFixed(w, b, 4); err != nil {
 		return FailedWriteError{Err: err, Op: "WriteInt32"}
 	}
 	return nil
@@ -120,9 +121,9 @@ func (BigEndian[W]) WriteInt32(w W, x int32) error {
 
 // WriteInt64 ...
 func (BigEndian[W]) WriteInt64(w W, x int64) error {
-	b := make([]byte, 8)
-	binary.BigEndian.PutUint64(b, uint64(x))
-	if err := w.Write(b[:]); err != nil {
+	var b [8]byte
+	binary.BigEndian.PutUint64(b[:], uint64(x))
+	if err := seq_io.WriteFixed(w, b, 8); err != nil {
 		return FailedWriteError{Err: err, Op: "WriteInt64"}
 	}
 	return nil
@@ -130,9 +131,9 @@ func (BigEndian[W]) WriteInt64(w W, x int64) error {
 
 // WriteFloat32 ...
 func (BigEndian[W]) WriteFloat32(w W, x float32) error {
-	b := make([]byte, 4)
-	binary.BigEndian.PutUint32(b, math.Float32bits(x))
-	if err := w.Write(b[:]); err != nil {
+	var b [8]byte
+	binary.BigEndian.PutUint32(b[:], math.Float32bits(x))
+	if err := seq_io.WriteFixed(w, b, 4); err != nil {
 		return FailedWriteError{Err: err, Op: "WriteFloat32"}
 	}
 	return nil
@@ -140,9 +141,9 @@ func (BigEndian[W]) WriteFloat32(w W, x float32) error {
 
 // WriteFloat64 ...
 func (BigEndian[W]) WriteFloat64(w W, x float64) error {
-	b := make([]byte, 8)
-	binary.BigEndian.PutUint64(b, math.Float64bits(x))
-	if err := w.Write(b[:]); err != nil {
+	var b [8]byte
+	binary.BigEndian.PutUint64(b[:], math.Float64bits(x))
+	if err := seq_io.WriteFixed(w, b, 8); err != nil {
 		return FailedWriteError{Err: err, Op: "WriteFloat64"}
 	}
 	return nil

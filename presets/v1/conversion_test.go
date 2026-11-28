@@ -312,3 +312,46 @@ func TestCustomValueList(t *testing.T) {
 		}
 	}
 }
+
+// 对照固定字节同时检查流和内存入口；浮点值按位比较，保留负零和 NaN 的载荷。
+func TestFixedWidthWireValues(t *testing.T) {
+	for _, tc := range []struct {
+		tag                  byte
+		value                any
+		big, little, network []byte
+	}{
+		{2, int16(0x1234), []byte{0x12, 0x34}, []byte{0x34, 0x12}, []byte{0x34, 0x12}},
+		{3, int32(-65), []byte{255, 255, 255, 191}, []byte{191, 255, 255, 255}, []byte{129, 1}},
+		{4, int64(128), []byte{0, 0, 0, 0, 0, 0, 0, 128}, []byte{128, 0, 0, 0, 0, 0, 0, 0}, []byte{128, 2}},
+		{5, math.Float32frombits(0x80000000), []byte{128, 0, 0, 0}, []byte{0, 0, 0, 128}, []byte{0, 0, 0, 128}},
+		{6, math.Float64frombits(0x7ff8000000000042), []byte{127, 248, 0, 0, 0, 0, 0, 66}, []byte{66, 0, 0, 0, 0, 0, 248, 127}, []byte{66, 0, 0, 0, 0, 0, 248, 127}},
+	} {
+		for _, encoding := range encodings {
+			wire := []byte{tc.tag, 0}
+			switch encoding {
+			case nbt.EncodingBigEndian:
+				wire = append(append(wire, 0), tc.big...)
+			case nbt.EncodingLittleEndian:
+				wire = append(append(wire, 0), tc.little...)
+			case nbt.EncodingNetworkLittleEndian:
+				wire = append(wire, tc.network...)
+			}
+			var out bytes.Buffer
+			if err := nbt.EncodeToNBT(tc.value, &out, nbt.OptEncodeToNBT{Encoding: encoding}); err != nil || !bytes.Equal(out.Bytes(), wire) {
+				t.Fatalf("流编码 %d、标签 %d，得到 %x，期望 %x，错误 %v", encoding, tc.tag, out.Bytes(), wire, err)
+			}
+			var value any
+			if err := nbt.DecodeFromNBT(bytes.NewReader(wire), &value, nbt.OptDecodeFromNBT{Encoding: encoding}); err != nil {
+				t.Fatal(err)
+			}
+			got, err := nbt.EncodeToNBTBytes(value, nbt.OptEncodeToNBT{Encoding: encoding})
+			if err != nil || !bytes.Equal(got, wire) {
+				t.Fatalf("内存编码 %d、标签 %d，得到 %x，期望 %x，错误 %v", encoding, tc.tag, got, wire, err)
+			}
+			got, err = nbt.ConvertNBT(wire, encoding, encoding)
+			if err != nil || !bytes.Equal(got, wire) {
+				t.Fatalf("内存转码 %d、标签 %d，得到 %x，期望 %x，错误 %v", encoding, tc.tag, got, wire, err)
+			}
+		}
+	}
+}

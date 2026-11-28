@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"math"
+
 	seq_io "neomega-nbt/seq-io"
 	"unsafe"
 )
@@ -44,72 +45,47 @@ type LittleEndian[R seq_io.Reader] struct{}
 
 // Int16 ...
 func (LittleEndian[R]) Int16(r R) (int16, error) {
-	var b [2]byte
-	if err := r.Read(b[:]); err != nil {
+	b, err := seq_io.ReadFixed(r, 2)
+	if err != nil {
 		return 0, BufferOverrunError{Op: "Int16"}
 	}
-	u := uint16(b[0]) | uint16(b[1])<<8
-	return int16(u), nil
+	return int16(binary.LittleEndian.Uint16(b[:])), nil
 }
 
 // Int32 ...
 func (LittleEndian[R]) Int32(r R) (int32, error) {
-	var b [4]byte
-	if err := r.Read(b[:]); err != nil {
+	b, err := seq_io.ReadFixed(r, 4)
+	if err != nil {
 		return 0, BufferOverrunError{Op: "Int32"}
 	}
-	u := uint32(b[0]) |
-		uint32(b[1])<<8 |
-		uint32(b[2])<<16 |
-		uint32(b[3])<<24
-	return int32(u), nil
+	return int32(binary.LittleEndian.Uint32(b[:])), nil
 }
 
 // Int64 ...
 func (LittleEndian[R]) Int64(r R) (int64, error) {
-	var b [8]byte
-	if err := r.Read(b[:]); err != nil {
+	b, err := seq_io.ReadFixed(r, 8)
+	if err != nil {
 		return 0, BufferOverrunError{Op: "Int64"}
 	}
-	u := uint64(b[0]) |
-		uint64(b[1])<<8 |
-		uint64(b[2])<<16 |
-		uint64(b[3])<<24 |
-		uint64(b[4])<<32 |
-		uint64(b[5])<<40 |
-		uint64(b[6])<<48 |
-		uint64(b[7])<<56
-	return int64(u), nil
+	return int64(binary.LittleEndian.Uint64(b[:])), nil
 }
 
 // Float32 ...
 func (LittleEndian[R]) Float32(r R) (float32, error) {
-	var b [4]byte
-	if err := r.Read(b[:]); err != nil {
+	b, err := seq_io.ReadFixed(r, 4)
+	if err != nil {
 		return 0, BufferOverrunError{Op: "Float32"}
 	}
-	u := uint32(b[0]) |
-		uint32(b[1])<<8 |
-		uint32(b[2])<<16 |
-		uint32(b[3])<<24
-	return math.Float32frombits(u), nil
+	return math.Float32frombits(binary.LittleEndian.Uint32(b[:])), nil
 }
 
 // Float64 ...
 func (LittleEndian[R]) Float64(r R) (float64, error) {
-	var b [8]byte
-	if err := r.Read(b[:]); err != nil {
+	b, err := seq_io.ReadFixed(r, 8)
+	if err != nil {
 		return 0, BufferOverrunError{Op: "Float64"}
 	}
-	u := uint64(b[0]) |
-		uint64(b[1])<<8 |
-		uint64(b[2])<<16 |
-		uint64(b[3])<<24 |
-		uint64(b[4])<<32 |
-		uint64(b[5])<<40 |
-		uint64(b[6])<<48 |
-		uint64(b[7])<<56
-	return math.Float64frombits(u), nil
+	return math.Float64frombits(binary.LittleEndian.Uint64(b[:])), nil
 }
 
 // String ...
@@ -129,47 +105,47 @@ type BigEndian[R seq_io.Reader] struct{}
 
 // Int16 ...
 func (BigEndian[R]) Int16(r R) (int16, error) {
-	b := make([]byte, 2)
-	if err := r.Read(b); err != nil {
+	b, err := seq_io.ReadFixed(r, 2)
+	if err != nil {
 		return 0, BufferOverrunError{Op: "Int16"}
 	}
-	return int16(binary.BigEndian.Uint16(b)), nil
+	return int16(binary.BigEndian.Uint16(b[:])), nil
 }
 
 // Int32 ...
 func (BigEndian[R]) Int32(r R) (int32, error) {
-	b := make([]byte, 4)
-	if err := r.Read(b); err != nil {
+	b, err := seq_io.ReadFixed(r, 4)
+	if err != nil {
 		return 0, BufferOverrunError{Op: "Int32"}
 	}
-	return int32(binary.BigEndian.Uint32(b)), nil
+	return int32(binary.BigEndian.Uint32(b[:])), nil
 }
 
 // Int64 ...
 func (BigEndian[R]) Int64(r R) (int64, error) {
-	b := make([]byte, 8)
-	if err := r.Read(b); err != nil {
-		return 0, BufferOverrunError{Op: "Float64"}
+	b, err := seq_io.ReadFixed(r, 8)
+	if err != nil {
+		return 0, BufferOverrunError{Op: "Int64"}
 	}
-	return int64(binary.BigEndian.Uint64(b)), nil
+	return int64(binary.BigEndian.Uint64(b[:])), nil
 }
 
 // Float32 ...
 func (BigEndian[R]) Float32(r R) (float32, error) {
-	b := make([]byte, 4)
-	if err := r.Read(b); err != nil {
+	b, err := seq_io.ReadFixed(r, 4)
+	if err != nil {
 		return 0, BufferOverrunError{Op: "Float32"}
 	}
-	return math.Float32frombits(binary.BigEndian.Uint32(b)), nil
+	return math.Float32frombits(binary.BigEndian.Uint32(b[:])), nil
 }
 
 // Float64 ...
 func (BigEndian[R]) Float64(r R) (float64, error) {
-	b := make([]byte, 8)
-	if err := r.Read(b); err != nil {
+	b, err := seq_io.ReadFixed(r, 8)
+	if err != nil {
 		return 0, BufferOverrunError{Op: "Float64"}
 	}
-	return math.Float64frombits(binary.BigEndian.Uint64(b)), nil
+	return math.Float64frombits(binary.BigEndian.Uint64(b[:])), nil
 }
 
 // String ...

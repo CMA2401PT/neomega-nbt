@@ -11,6 +11,7 @@ type Writer interface {
 // OffsetWriter is a wrapper around an io.Writer which keeps track of the amount of bytes written, so that it
 // may be used in errors.
 type OffsetWriter struct {
+	numbers   *numberBuffer
 	w         io.Writer
 	writeByte func(byte) error
 }
@@ -30,6 +31,7 @@ func NewOffsetWriter(w io.Writer) OffsetWriter {
 			return err
 		}}
 	}
+	writer.numbers = new(numberBuffer)
 	return writer
 }
 

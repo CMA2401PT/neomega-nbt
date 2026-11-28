@@ -14,6 +14,7 @@ type Reader interface {
 // OffsetReader is a wrapper around an io.Reader, used to track the offset (amount of bytes read) of the data
 // that is being read, so that errors may have offset data.
 type OffsetReader struct {
+	numbers *numberBuffer
 	io.Reader
 	// ReadByte is a function provided by offsetReader if the io.Reader does not implement io.ByteReader.
 	readByte func() (byte, error)
@@ -34,6 +35,7 @@ func NewOffsetReader(r io.Reader) OffsetReader {
 			return buf[0], err
 		}
 	}
+	reader.numbers = new(numberBuffer)
 	return reader
 }
 
