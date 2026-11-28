@@ -85,14 +85,14 @@ func (d ListValueDecoder) DecodeTo(_ nbt.ValuePos, encoder nbt.EncoderHighLevel,
 	et := ReflectKindToHighLevelValueType(elem.Kind(), func() reflect.Type { return elem }, d.opt.SliceAsArray, d.opt.IntAsInt64)
 	// Nonempty lists take their wire type from the child decoder, including overrides.
 	// The reflected Go kind alone may describe a different NBT representation.
-	typeErase := false
+	elementTypeMayChange := false
 	if n > 0 {
 		first, err := decodeChild(val.Index(0).Interface())
 		if err != nil {
 			return err
 		}
 		et = first.GetNBType()
-		typeErase = elem.Kind() == reflect.Interface && encoder.HasFlag(nbt.FLAG_SUPPORT_TYPE_ERASE)
+		elementTypeMayChange = elem.Kind() == reflect.Interface && encoder.HasFlag(nbt.FLAG_SUPPORT_TYPE_ERASE)
 	} else if elem.Implements(reflect.TypeOf((*DecoderOverride)(nil)).Elem()) && elem.Kind() != reflect.Pointer {
 		et = reflect.Zero(elem).Interface().(DecoderOverride).GetNBType()
 	}
@@ -102,11 +102,11 @@ func (d ListValueDecoder) DecodeTo(_ nbt.ValuePos, encoder nbt.EncoderHighLevel,
 		}
 		return fmt.Errorf("unacceptable type %v to nbt list element", elem)
 	}
-	typeCheck := !typeErase
+	typeCheck := !elementTypeMayChange
 	if n == 0 {
 		return encoder.BeginAndEndComplexEmptyTypedList(et)
 	}
-	if err := encoder.BeginComplexList(et, n, typeErase); err != nil {
+	if err := encoder.BeginNonEmptyList(et, n, elementTypeMayChange); err != nil {
 		return err
 	}
 	for i := range n {

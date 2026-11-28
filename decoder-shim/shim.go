@@ -41,15 +41,19 @@ func (s DecoderShim[LL]) BeginAndEndComplexEmptyList() error {
 	return s.LowLevelEncoder.WriteEmptyListMark()
 }
 
-func (s DecoderShim[LL]) BeginComplexList(valueType nbt.HighLevelValueType, len int, typeErase bool) (err error) {
-	if typeErase {
+func (s DecoderShim[LL]) BeginNonEmptyList(firstElementType nbt.HighLevelValueType, lengthIfKnown int, elementTypeMayChange bool) (err error) {
+	if elementTypeMayChange {
 		return errors.New("type erase is not supported")
 	}
-	err = s.LowLevelEncoder.WriteType(valueType.LowLevelType())
-	if err != nil {
+	return s.writeTypedListHeader(firstElementType, uint32(lengthIfKnown))
+}
+
+// 有类型的列表先写元素类型，再写长度。空列表也需要保留声明的元素类型。
+func (s DecoderShim[LL]) writeTypedListHeader(elementType nbt.HighLevelValueType, length uint32) error {
+	if err := s.LowLevelEncoder.WriteType(elementType.LowLevelType()); err != nil {
 		return err
 	}
-	return s.LowLevelEncoder.WriteLen(uint32(len))
+	return s.LowLevelEncoder.WriteLen(length)
 }
 
 func (s DecoderShim[LL]) NextArrayElement() error                                { return nil }
@@ -83,7 +87,7 @@ func (s DecoderShim[LL]) WriteString(i string, _ nbt.ValuePos) error {
 }
 
 func (s DecoderShim[LL]) BeginAndEndComplexEmptyTypedList(valueType nbt.HighLevelValueType) error {
-	return s.BeginComplexList(valueType, 0, false)
+	return s.writeTypedListHeader(valueType, 0)
 }
 func (s DecoderShim[LL]) BeginAndEndComplexEmptyArray(valueType nbt.HighLevelValueType) error {
 	return s.LowLevelEncoder.WriteLen(0)

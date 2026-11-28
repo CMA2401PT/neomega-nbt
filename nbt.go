@@ -78,23 +78,15 @@ type EncoderHighLevel interface {
 
 	// 特殊情况，是一个空的列表，类型也未知
 	BeginAndEndComplexEmptyList() error
-	// 已知元素类型的空列表，保留其类型；不再调用 Begin/EndComplexList。
+	// 已知元素类型的空列表，保留其类型；不再调用 BeginNonEmptyList 或 EndComplexList。
 	BeginAndEndComplexEmptyTypedList(valueType HighLevelValueType) error
 	// 空数值数组，valueType 为 Byte、Int 或 Long；不再调用 Begin/EndComplexArray。
 	BeginAndEndComplexEmptyArray(valueType HighLevelValueType) error
-	// 接下来会是一个 List，其中元素类型定义与 valueType 一致
-	// 类型会通过 NextListElement 报告
-	// 紧接其后的是一个 WriteTrivialWithPos， 但是
-	// 如果 valueType 为 Compound 或者 Array 或者 List，则会是
-	// BeginComplexCompound , BeginComplexArray, BeginComplexList(BeginAndEndComplexEmptyList)
-	// 另外，由于 snbt 的存在以及 java 事实上的类型擦除，所以接下来的数据可能与报告类型不同
-	// 若可以接受此类情况，应当在 HasFlag 中标记 FLAG_SUPPORT_TYPE_ERASE
-	// 此时，传入的类型为第一个 element 的类型，并设置 type erase 为 true
-	// 在一些情况下，传入元素数量可能与开始时报告的不同，
-	// 若支持这种情况（比如 go 的 slice 可以动态扩容）
-	// 应当在 HasFlag 中标记 FLAG_OMIT_LIST_LEN
-	// 已知为空时使用专用空列表算子；未知长度仍可在接收端允许时报告 0。
-	BeginComplexList(valueType HighLevelValueType, len int, typeErase bool) error
+	// BeginNonEmptyList 在首元素交付前报告它的实际类型。后续元素到达前调用 NextListElement。
+	// elementTypeMayChange 为 false 时，读取端保证本层后续元素与首元素同型。
+	// 为 true 时，接收端必须支持 FLAG_SUPPORT_TYPE_ERASE。
+	// lengthIfKnown 为正数时是本层元素总数。支持 FLAG_OMIT_LIST_LEN 的接收端可以收到 0，表示非空但总数未知。
+	BeginNonEmptyList(firstElementType HighLevelValueType, lengthIfKnown int, elementTypeMayChange bool) error
 	// 在每两个 list 元素间被调用，即逗号位置
 	// 下一个元素的类型被报告，因为可能类型发生变化
 	// 若无法接受类型变化则应当回 error

@@ -229,10 +229,10 @@ func (c *PtrListConstructor) HasFlag(flag nbt.Flag) bool {
 	}
 }
 
-func (c *PtrListConstructor) GetReusableElementPointer(valueType nbt.HighLevelValueType, len int, typeErase bool) (any, error) {
+func (c *PtrListConstructor) GetReusableElementPointer(valueType nbt.HighLevelValueType, len int, elementTypeMayChange bool) (any, error) {
 	rvT := c.postponeReciver.Type()
 	et := rvT.Elem()
-	if typeErase && et.Kind() != reflect.Interface {
+	if elementTypeMayChange && et.Kind() != reflect.Interface {
 		return nil, fmt.Errorf("%v not support type erase", et)
 	}
 	tmpElemPtr := reflect.New(et)
@@ -309,9 +309,9 @@ func (c *AnyListConstructor) HasFlag(flag nbt.Flag) bool {
 	}
 }
 
-func (c *AnyListConstructor) GetReusableElementPointer(valueType nbt.HighLevelValueType, len int, typeErase bool) (any, error) {
+func (c *AnyListConstructor) GetReusableElementPointer(valueType nbt.HighLevelValueType, len int, elementTypeMayChange bool) (any, error) {
 	var listPtr any
-	if !typeErase {
+	if !elementTypeMayChange {
 		if valueType.IsTrivial() {
 			switch valueType {
 			case nbt.TrivialByte:
@@ -346,7 +346,7 @@ func (c *AnyListConstructor) GetReusableElementPointer(valueType nbt.HighLevelVa
 		listPtr = new([]any)
 	}
 	c.postponeReciver = reflect.ValueOf(listPtr).Elem()
-	return c.PtrListConstructor.GetReusableElementPointer(valueType, len, typeErase)
+	return c.PtrListConstructor.GetReusableElementPointer(valueType, len, elementTypeMayChange)
 }
 
 func (c *AnyListConstructor) OnListFinish() error {

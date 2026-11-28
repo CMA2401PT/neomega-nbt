@@ -190,7 +190,7 @@ func (fa *EncoderShim[HL]) WriteLen(len uint32) error {
 			}
 			return fa.Pop()
 		}
-		if err := fa.HighLevelEncoder.BeginComplexList(UnmapToBasicValueType(elementStateType), int(len), false); err != nil {
+		if err := fa.HighLevelEncoder.BeginNonEmptyList(UnmapToBasicValueType(elementStateType), int(len), false); err != nil {
 			return err
 		}
 		fa.Push()

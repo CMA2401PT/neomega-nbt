@@ -156,8 +156,8 @@ func (c *MyInt8ListConstructor) HasFlag(flag nbt.Flag) bool {
 	}
 }
 
-func (c *MyInt8ListConstructor) GetReusableElementPointer(valueType nbt.HighLevelValueType, len int, typeErase bool) (any, error) {
-	if valueType != nbt.TrivialByte || typeErase {
+func (c *MyInt8ListConstructor) GetReusableElementPointer(valueType nbt.HighLevelValueType, len int, elementTypeMayChange bool) (any, error) {
+	if valueType != nbt.TrivialByte || elementTypeMayChange {
 		return nil, fmt.Errorf("can only accept int8")
 	}
 	*c.data = make(MyInt8ListOverride, 0, len)
@@ -272,7 +272,7 @@ func TestEncode(t *testing.T) {
 	var b MyInt8ListOverride
 	Encode(&b, func(e *GoObjEncoder) {
 		e.WriteRootTag("", nbt.ComplexList)
-		e.BeginComplexList(nbt.TrivialByte, 3, false)
+		e.BeginNonEmptyList(nbt.TrivialByte, 3, false)
 		e.WriteInt8(3, nbt.ValuePosList)
 		e.NextListElement(nbt.TrivialByte)
 		e.WriteInt8(2, nbt.ValuePosList)
@@ -446,7 +446,7 @@ func TestEncode(t *testing.T) {
 	// any-平凡类型
 	Encode(&ba, func(e *GoObjEncoder) {
 		e.WriteRootTag("", nbt.ComplexList)
-		e.BeginComplexList(nbt.TrivialByte, 3, false)
+		e.BeginNonEmptyList(nbt.TrivialByte, 3, false)
 		e.WriteInt8(3, nbt.ValuePosList)
 		e.NextListElement(nbt.TrivialByte)
 		e.WriteInt8(2, nbt.ValuePosList)
@@ -463,7 +463,7 @@ func TestEncode(t *testing.T) {
 	// any-类型擦除
 	Encode(&ba, func(e *GoObjEncoder) {
 		e.WriteRootTag("", nbt.ComplexList)
-		e.BeginComplexList(nbt.TrivialByte, 3, true)
+		e.BeginNonEmptyList(nbt.TrivialByte, 3, true)
 		e.WriteInt8(3, nbt.ValuePosList)
 		e.NextListElement(nbt.ComplexCompound)
 		{
@@ -503,7 +503,7 @@ func TestEncode(t *testing.T) {
 	var bp []uint8
 	Encode(&bp, func(e *GoObjEncoder) {
 		e.WriteRootTag("", nbt.ComplexList)
-		e.BeginComplexList(nbt.TrivialByte, 3, false)
+		e.BeginNonEmptyList(nbt.TrivialByte, 3, false)
 		e.WriteInt8(3, nbt.ValuePosList)
 		e.NextListElement(nbt.TrivialByte)
 		e.WriteInt8(2, nbt.ValuePosList)
@@ -517,7 +517,7 @@ func TestEncode(t *testing.T) {
 	var bpo []MyInt8Override
 	Encode(&bpo, func(e *GoObjEncoder) {
 		e.WriteRootTag("", nbt.ComplexList)
-		e.BeginComplexList(nbt.TrivialByte, 3, false)
+		e.BeginNonEmptyList(nbt.TrivialByte, 3, false)
 		e.WriteInt8(3, nbt.ValuePosList)
 		e.NextListElement(nbt.TrivialByte)
 		e.WriteInt8(2, nbt.ValuePosList)
@@ -538,7 +538,7 @@ func TestEncode(t *testing.T) {
 	var bpa [4]MyInt8Override
 	Encode(&bpa, func(e *GoObjEncoder) {
 		e.WriteRootTag("", nbt.ComplexList)
-		e.BeginComplexList(nbt.TrivialByte, 3, false)
+		e.BeginNonEmptyList(nbt.TrivialByte, 3, false)
 		e.WriteInt8(3, nbt.ValuePosList)
 		e.NextListElement(nbt.TrivialByte)
 		e.WriteInt8(2, nbt.ValuePosList)

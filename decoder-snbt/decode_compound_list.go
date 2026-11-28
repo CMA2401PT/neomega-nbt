@@ -109,7 +109,7 @@ func (e *ElementCountEncoderHighLevel) EndComplexList() error {
 	return nil
 }
 
-func (e *ElementCountEncoderHighLevel) BeginComplexList(valueType nbt.HighLevelValueType, len int, typeErase bool) error {
+func (e *ElementCountEncoderHighLevel) BeginNonEmptyList(firstElementType nbt.HighLevelValueType, lengthIfKnown int, elementTypeMayChange bool) error {
 	e.level += 1
 	return nil
 }
@@ -153,7 +153,7 @@ func DecodeList(
 	}
 	isFirst := true
 	firstType := nbt.TrivialByte
-	typeErase := encoder.HasFlag(nbt.FLAG_SUPPORT_TYPE_ERASE)
+	elementTypeMayChange := encoder.HasFlag(nbt.FLAG_SUPPORT_TYPE_ERASE)
 	for {
 		snbt = consumeWhiteSpace(snbt)
 		if len(snbt) == 0 {
@@ -165,7 +165,7 @@ func DecodeList(
 		}
 		snbt, err = DecodeSnbtValue(snbt, encoder, func(hlvt nbt.HighLevelValueType) error {
 			if !isFirst {
-				if !typeErase && hlvt != firstType {
+				if !elementTypeMayChange && hlvt != firstType {
 					return fmt.Errorf("type changes from %v -> %v when decoding %v", firstType, hlvt, string(snbt))
 				}
 				err = encoder.NextListElement(hlvt)
@@ -173,7 +173,7 @@ func DecodeList(
 					return err
 				}
 			} else {
-				err = encoder.BeginComplexList(hlvt, tokenNumber, typeErase)
+				err = encoder.BeginNonEmptyList(hlvt, tokenNumber, elementTypeMayChange)
 				firstType = hlvt
 				if err != nil {
 					return err

@@ -15,7 +15,7 @@ type emptyRecorder struct {
 	types []nbt.HighLevelValueType
 }
 
-func (r *emptyRecorder) BeginComplexList(nbt.HighLevelValueType, int, bool) error {
+func (r *emptyRecorder) BeginNonEmptyList(nbt.HighLevelValueType, int, bool) error {
 	r.calls = append(r.calls, "begin list")
 	return nil
 }

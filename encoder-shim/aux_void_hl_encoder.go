@@ -22,7 +22,7 @@ func (VoidEncoderHighLevel) NextCompoundElement() error { return nil }
 func (VoidEncoderHighLevel) EndComplexCompound() error  { return nil }
 
 func (VoidEncoderHighLevel) BeginAndEndComplexEmptyList() error { return nil }
-func (VoidEncoderHighLevel) BeginComplexList(valueType nbt.HighLevelValueType, len int, typeErase bool) error {
+func (VoidEncoderHighLevel) BeginNonEmptyList(firstElementType nbt.HighLevelValueType, lengthIfKnown int, elementTypeMayChange bool) error {
 	return nil
 }
 func (VoidEncoderHighLevel) NextListElement(nbt.HighLevelValueType) error { return nil }

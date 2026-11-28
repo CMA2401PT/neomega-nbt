@@ -47,9 +47,9 @@ type ListConstructor interface {
 	// 若支持非固定长度列表，例如实际长度未知，则可设置 nbt.FLAG_OMIT_LIST_LEN
 	// 此时传入的 len 长度可能为 0
 	// 由于类型可能会发生变化，若支持类型变化，则应该设置 nbt.FLAG_SUPPORT_TYPE_ERASE
-	// 此时将传入第一个元素的类型，但是typeErase 将被置为 true
+	// 此时将传入第一个元素的类型，且 elementTypeMayChange 为 true
 	// 若不支持类型变化，则不要设置 nbt.FLAG_SUPPORT_TYPE_ERASE
-	GetReusableElementPointer(valueType nbt.HighLevelValueType, len int, typeErase bool) (any, error)
+	GetReusableElementPointer(valueType nbt.HighLevelValueType, len int, elementTypeMayChange bool) (any, error)
 	OnNextElement() error
 	OnListFinish() error
 	HasFlag(flag nbt.Flag) bool

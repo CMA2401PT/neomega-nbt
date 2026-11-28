@@ -37,7 +37,7 @@ func fastPathNumericSlice[T any, R nbt.EncoderHighLevel](
 			return err
 		}
 	} else {
-		if err := reciver.BeginComplexList(et, n, false); err != nil {
+		if err := reciver.BeginNonEmptyList(et, n, false); err != nil {
 			return err
 		}
 	}
@@ -166,7 +166,7 @@ func HighLevelDecodeListToFastPath[R nbt.EncoderHighLevel](
 		if n == 0 {
 			return true, reciver.BeginAndEndComplexEmptyTypedList(nbt.TrivialString)
 		}
-		if err := reciver.BeginComplexList(nbt.TrivialString, n, false); err != nil {
+		if err := reciver.BeginNonEmptyList(nbt.TrivialString, n, false); err != nil {
 			return true, err
 		}
 		for i, s := range list {

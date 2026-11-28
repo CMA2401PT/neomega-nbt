@@ -142,21 +142,21 @@ func (e *GoObjEncoder) BeginAndEndComplexEmptyList() error {
 	return e.Current.ListConstructor.NonTypedEmptyList()
 }
 
-func (e *GoObjEncoder) BeginComplexList(valueType nbt.HighLevelValueType, len int, typeErase bool) error {
+func (e *GoObjEncoder) BeginNonEmptyList(firstElementType nbt.HighLevelValueType, lengthIfKnown int, elementTypeMayChange bool) error {
 	if e.Current.ListConstructor == nil {
 		return fmt.Errorf("%T cannot accept list", e.Current.PtrToData)
 	}
 	c := e.Current.ListConstructor
-	ptr, err := e.Current.ListConstructor.GetReusableElementPointer(valueType, len, typeErase)
+	ptr, err := e.Current.ListConstructor.GetReusableElementPointer(firstElementType, lengthIfKnown, elementTypeMayChange)
 	if err != nil {
 		return err
 	}
-	reciver, err := ExpandReciver(ptr, valueType, e.EncodeOption)
+	reciver, err := ExpandReciver(ptr, firstElementType, e.EncodeOption)
 	if err != nil {
 		return err
 	}
 	e.Push(ptr, reciver)
-	e.Current.aux.lastListElemType = valueType
+	e.Current.aux.lastListElemType = firstElementType
 	e.Current.aux.parentListConstructor = c
 	e.Current.aux.lastListValueReciver = e.Current.ValueReciver
 	return nil

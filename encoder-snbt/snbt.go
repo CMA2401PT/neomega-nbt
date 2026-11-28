@@ -81,7 +81,7 @@ func (e SnbtEncoderHighLevel[W]) EndComplexCompound() error {
 func (e SnbtEncoderHighLevel[W]) BeginAndEndComplexEmptyList() error {
 	return writeString(e.w, "[]")
 }
-func (e SnbtEncoderHighLevel[W]) BeginComplexList(valueType nbt.HighLevelValueType, len int, typeErase bool) error {
+func (e SnbtEncoderHighLevel[W]) BeginNonEmptyList(firstElementType nbt.HighLevelValueType, lengthIfKnown int, elementTypeMayChange bool) error {
 	return writeString(e.w, "[")
 }
 func (e SnbtEncoderHighLevel[W]) NextListElement(valueType nbt.HighLevelValueType) error {

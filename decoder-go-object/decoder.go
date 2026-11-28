@@ -14,7 +14,7 @@ type DecodeOption struct {
 	// 特别的，对于[]any
 	// 当其长度为 0 时，报告为空列表，否则报告为第一个元素的类型
 	// 因为 []any 可能具有不同实际类型
-	// 所以从第二个元素开始（第一个元素通过 BeginComplexList 报告类型）
+	// 所以从第二个元素开始（第一个元素通过 BeginNonEmptyList 报告类型）
 	// 通过 NextListElement 报告类型
 	SliceAsArray bool
 	// SortMapKey=false 时，map 的键值是随机访问的，否则会按字母序先排序
