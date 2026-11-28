@@ -253,3 +253,19 @@ func _TestEncoderRestriction(t *testing.T, makeEncoder func() EncoderWithFinishC
 func TestEncoderShim(t *testing.T) {
 	_TestEncoderRestriction(t, func() EncoderWithFinishCheck { return NewSimpleSnbtEncoderHighLevel() })
 }
+
+func TestStringEscapes(t *testing.T) {
+	for _, tc := range []struct{ input, want string }{
+		{"", `""`},
+		{`"反斜线\"`, `"\"反斜线\\\""`},
+		{"中文", `"中文"`},
+	} {
+		encoder, result := NewEncoderToBytes(nil)
+		if err := encoder.WriteString(tc.input, neomega_nbt.ValuePosCompoundOrRoot); err != nil {
+			t.Fatal(err)
+		}
+		if string(result()) != tc.want {
+			t.Errorf("%q 写为 %s，期望 %s", tc.input, result(), tc.want)
+		}
+	}
+}

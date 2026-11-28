@@ -9,21 +9,28 @@ func writeSNBTString[W seq_io.Writer](w W, data string) error {
 	if err := w.WriteByte('"'); err != nil {
 		return err
 	}
-	bs := unsafe.Slice(unsafe.StringData(data), len(data))
-	for _, b := range bs {
-		if b == '\\' || b == '"' {
-			if err := w.WriteByte('\\'); err != nil {
+	// 两次转义之间的原文可以整段写出，包括前一次转义的字符本身。
+	start := 0
+	for i := 0; i < len(data); i++ {
+		if data[i] != '\\' && data[i] != '"' {
+			continue
+		}
+		if i > start {
+			if err := writeString(w, data[start:i]); err != nil {
 				return err
 			}
 		}
-		if err := w.WriteByte(b); err != nil {
+		if err := w.WriteByte('\\'); err != nil {
+			return err
+		}
+		start = i
+	}
+	if start < len(data) {
+		if err := writeString(w, data[start:]); err != nil {
 			return err
 		}
 	}
-	if err := w.WriteByte('"'); err != nil {
-		return err
-	}
-	return nil
+	return w.WriteByte('"')
 }
 
 func writeString[W seq_io.Writer](w W, data string) error {
