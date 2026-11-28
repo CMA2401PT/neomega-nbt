@@ -1,6 +1,7 @@
 package v1_test
 
 import (
+	"bytes"
 	"reflect"
 	"testing"
 
@@ -59,5 +60,20 @@ func TestNestedUntypedEmptyListFromSNBT(t *testing.T) {
 				t.Fatalf("got %#v, want %#v", got, tc.want)
 			}
 		})
+	}
+}
+
+// 同一外层列表交替包含空列表和不同长度的非空列表，逐个比较各编码的列表头。
+func TestSNBTNestedListWireLengths(t *testing.T) {
+	const input = "[[1b,2b],[],[3b]]"
+	for encoding, want := range map[nbt.Encoding][]byte{
+		nbt.EncodingBigEndian:           {9, 0, 0, 9, 0, 0, 0, 3, 1, 0, 0, 0, 2, 1, 2, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 3},
+		nbt.EncodingLittleEndian:        {9, 0, 0, 9, 3, 0, 0, 0, 1, 2, 0, 0, 0, 1, 2, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 3},
+		nbt.EncodingNetworkLittleEndian: {9, 0, 9, 6, 1, 4, 1, 2, 0, 0, 1, 2, 3},
+	} {
+		got, err := nbt.SNBTToNBT(input, nbt.OptSNBTToNBT{Encoding: encoding})
+		if err != nil || !bytes.Equal(got, want) {
+			t.Errorf("编码 %d 得到 %x，期望 %x，错误 %v", encoding, got, want, err)
+		}
 	}
 }

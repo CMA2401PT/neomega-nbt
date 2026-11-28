@@ -88,40 +88,37 @@ func DecodeCompound(
 	return snbt, encoder.EndComplexCompound()
 }
 
+// ElementCountEncoderHighLevel 按开始事件的顺序记录每个非空列表的直接元素数。
 type ElementCountEncoderHighLevel struct {
 	encoder_shim.VoidEncoderHighLevel
-	elementCount int
-	level        int
+	lengths   []int
+	openLists []int // 各层尚未结束的列表在 lengths 中的位置
+}
+
+func (e *ElementCountEncoderHighLevel) BeginNonEmptyList(nbt.HighLevelValueType, int, bool) error {
+	e.openLists = append(e.openLists, len(e.lengths))
+	e.lengths = append(e.lengths, 1)
+	return nil
 }
 
 func (e *ElementCountEncoderHighLevel) NextListElement(nbt.HighLevelValueType) error {
-	if e.level == 1 {
-		e.elementCount += 1
-	}
+	e.lengths[e.openLists[len(e.openLists)-1]]++
 	return nil
 }
 
 func (e *ElementCountEncoderHighLevel) EndComplexList() error {
-	if e.level == 1 {
-		e.elementCount += 1
-	}
-	e.level -= 1
-	return nil
-}
-
-func (e *ElementCountEncoderHighLevel) BeginNonEmptyList(firstElementType nbt.HighLevelValueType, lengthIfKnown int, elementTypeMayChange bool) error {
-	e.level += 1
+	e.openLists = e.openLists[:len(e.openLists)-1]
 	return nil
 }
 
 func (e *ElementCountEncoderHighLevel) HasFlag(flag nbt.Flag) bool {
-	switch flag {
-	case nbt.FLAG_OMIT_LIST_LEN:
-		return true
-	case nbt.FLAG_SUPPORT_TYPE_ERASE:
-		return true
-	}
-	return false
+	return flag == nbt.FLAG_OMIT_LIST_LEN || flag == nbt.FLAG_OMIT_ARRAY_LEN || flag == nbt.FLAG_SUPPORT_TYPE_ERASE
+}
+
+// 第二遍按同样的顺序遇到非空列表。每进入一个就取走一个长度，空列表不占位置。
+type countedListReceiver struct {
+	nbt.EncoderHighLevel
+	lengths []int
 }
 
 func DecodeList(
@@ -140,16 +137,22 @@ func DecodeList(
 		return snbt, encoder.BeginAndEndComplexEmptyList()
 	}
 
-	tokenNumber := 0
-	if !encoder.HasFlag(nbt.FLAG_OMIT_LIST_LEN) {
-		origSnbt := snbt
-		counter := &ElementCountEncoderHighLevel{}
-		_, err = DecodeList(snbt, counter)
-		if err != nil {
-			return origSnbt, fmt.Errorf("an error occour when counting elements in list: %v", err)
+	lengthIfKnown := 0
+	omitLength := encoder.HasFlag(nbt.FLAG_OMIT_LIST_LEN)
+	if counted, ok := encoder.(*countedListReceiver); ok {
+		if !omitLength {
+			lengthIfKnown = counted.lengths[0]
 		}
-		tokenNumber = counter.elementCount
-		snbt = origSnbt
+		counted.lengths = counted.lengths[1:]
+	} else if !omitLength {
+		counter := &ElementCountEncoderHighLevel{}
+		if _, err := DecodeList(snbt, counter); err != nil {
+			return snbt, fmt.Errorf("counting elements in list: %w", err)
+		}
+		lengthIfKnown = counter.lengths[0]
+		if len(counter.lengths) > 1 {
+			encoder = &countedListReceiver{EncoderHighLevel: encoder, lengths: counter.lengths[1:]}
+		}
 	}
 	isFirst := true
 	firstType := nbt.TrivialByte
@@ -173,7 +176,7 @@ func DecodeList(
 					return err
 				}
 			} else {
-				err = encoder.BeginNonEmptyList(hlvt, tokenNumber, elementTypeMayChange)
+				err = encoder.BeginNonEmptyList(hlvt, lengthIfKnown, elementTypeMayChange)
 				firstType = hlvt
 				if err != nil {
 					return err

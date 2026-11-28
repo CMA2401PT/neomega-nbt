@@ -6,6 +6,7 @@ import (
 	decoder "neomega-nbt/decoder-snbt"
 	shim "neomega-nbt/encoder-shim"
 	snbt "neomega-nbt/encoder-snbt"
+	"slices"
 	"testing"
 )
 
@@ -83,6 +84,54 @@ func TestContainerPrefixes(t *testing.T) {
 		rest, err := decoder.DecodeSnbtTo([]byte(tc.input), encoder, decoder.DecodeOption{})
 		if err != nil || len(rest) != 0 || string(output()) != tc.text {
 			t.Errorf("%q 得到 %q，剩余 %q，错误 %v", tc.input, output(), rest, err)
+		}
+	}
+}
+
+type listLengthsByDepth struct {
+	shim.VoidEncoderHighLevel
+	depth   int
+	omitAt  int
+	lengths []int
+	empty   int
+}
+
+func (e *listLengthsByDepth) HasFlag(flag nbt.Flag) bool {
+	if flag == nbt.FLAG_OMIT_LIST_LEN {
+		return e.depth == e.omitAt
+	}
+	return e.VoidEncoderHighLevel.HasFlag(flag)
+}
+
+func (e *listLengthsByDepth) BeginNonEmptyList(_ nbt.HighLevelValueType, length int, _ bool) error {
+	e.lengths = append(e.lengths, length)
+	e.depth++
+	return nil
+}
+
+func (e *listLengthsByDepth) EndComplexList() error {
+	e.depth--
+	return nil
+}
+
+func (e *listLengthsByDepth) BeginAndEndComplexEmptyList() error {
+	e.empty++
+	return nil
+}
+
+func TestNestedListLengths(t *testing.T) {
+	input := []byte(`[{a:[[1,2],[],[3]],b:[I;2,4]}, {c:["[,]",","]}] rest`)
+	// 根或中间层可省略长度时，下一层仍可要求精确值。
+	for _, tc := range []struct {
+		omitAt  int
+		lengths []int
+	}{
+		{-1, []int{2, 3, 2, 1, 2}}, {0, []int{0, 3, 2, 1, 2}}, {1, []int{2, 0, 2, 1, 0}},
+	} {
+		e := &listLengthsByDepth{omitAt: tc.omitAt}
+		rest, err := decoder.DecodeSnbtTo(input, e, decoder.DecodeOption{})
+		if err != nil || string(rest) != " rest" || !slices.Equal(e.lengths, tc.lengths) || e.empty != 1 {
+			t.Fatalf("省略层 %d，得到长度 %v、空列表 %d、剩余 %q、错误 %v", tc.omitAt, e.lengths, e.empty, rest, err)
 		}
 	}
 }
