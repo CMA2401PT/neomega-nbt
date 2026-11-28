@@ -70,6 +70,8 @@
 
 `ByteArrayConsumer` 让二进制 ByteArray 接收器自行分段消费原始字节，避免逐字节操作的调用成本。decoder-nbt 在长度事件之前查询它，encoder-shim 和 encoder-go-object 将请求转发到当前目标。handled 为 true 时，替代长度、元素与结束事件；接收器必须恰好读取声明的字节数，并完成自己的结果。shim 随后恢复父容器。handled 为 false 时不得读取或改变状态，普通事件路径继续执行。
 
+二进制生成端也实现这个接口。换编码时，它按目标编码写长度，再分块复制字节载荷。
+
 这是可选接口，不扩大所有 Encoder 的必实现方法集合。修改转发时要覆盖根数组、Compound 字段、List 内数组、空数组、回退、三种字节序、截断和接收器错误；回归测试位于 `presets/v1/stream_array_test.go`。
 
 ## 扩展操作流或新的格式

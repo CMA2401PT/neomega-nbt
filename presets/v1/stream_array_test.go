@@ -99,3 +99,33 @@ func TestStreamingArrayInsideListAndErrors(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// 用独立字节布局验证嵌套的空数组和跨缓冲边界的数组；长度按目标编码写，载荷保持原样。
+func TestConvertByteArrayPayload(t *testing.T) {
+	payload := make([]byte, 8193)
+	for i := range payload {
+		payload[i] = byte(i)
+	}
+	wire := func(encoding preset.Encoding) []byte {
+		switch encoding {
+		case preset.EncodingBigEndian:
+			return append([]byte{9, 0, 0, 7, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 32, 1}, payload...)
+		case preset.EncodingLittleEndian:
+			return append([]byte{9, 0, 0, 7, 2, 0, 0, 0, 0, 0, 0, 0, 1, 32, 0, 0}, payload...)
+		default:
+			return append([]byte{9, 0, 7, 4, 0, 0x82, 0x80, 1}, payload...)
+		}
+	}
+	for _, from := range encodings {
+		in := wire(from)
+		for _, to := range encodings {
+			got, err := preset.ConvertNBT(in, from, to)
+			if err != nil || !bytes.Equal(got, wire(to)) {
+				t.Fatalf("编码 %d 转 %d 的 ByteArray 不一致，错误 %v", from, to, err)
+			}
+		}
+		if _, err := preset.ConvertNBT(in[:len(in)-1], from, from); err == nil {
+			t.Fatal("未报告截断的 ByteArray")
+		}
+	}
+}

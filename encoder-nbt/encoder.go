@@ -90,3 +90,22 @@ func (e NBTEncoder[W, E]) WriteString(v string) error {
 	var enc E
 	return enc.WriteString(e.w, v)
 }
+
+// ConsumeByteArray 按目标编码写入长度，再用同一段缓冲转送三种编码共有的字节载荷。
+func (e NBTEncoder[W, E]) ConsumeByteArray(length int, read func([]byte) error) (bool, error) {
+	if err := e.WriteLen(uint32(length)); err != nil {
+		return true, err
+	}
+	buf := make([]byte, min(length, 4096))
+	for length > 0 {
+		part := buf[:min(length, len(buf))]
+		if err := read(part); err != nil {
+			return true, err
+		}
+		if err := e.w.Write(part); err != nil {
+			return true, err
+		}
+		length -= len(part)
+	}
+	return true, nil
+}
