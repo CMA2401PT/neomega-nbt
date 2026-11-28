@@ -108,30 +108,29 @@ func (o *NumberFinity) IsInt32Overflow() bool {
 	return int64(int32(o.baseVal)) != o.baseVal
 }
 
+// Val 返回当前匹配的数值，重复取值后仍可继续输入数字。
 func (o *NumberFinity) Val() any {
+	base, tail, exp := o.baseVal, o.tailVal, o.exp
 	if o.neg {
-		o.baseVal = -o.baseVal
-		o.tailVal = -o.tailVal
+		base = -base
+		tail = -tail
+	}
+	if o.negExp {
+		exp = -exp
 	}
 	switch o.DataType {
 	case intLiteral:
-		return int32(o.baseVal)
+		return int32(base)
 	case byteLiteral:
-		return int8(o.baseVal)
+		return int8(base)
 	case shortLiteral:
-		return int16(o.baseVal)
+		return int16(base)
 	case longLiteral:
-		return int64(o.baseVal)
+		return int64(base)
 	case floatLiteral:
-		if o.negExp {
-			o.exp = -o.exp
-		}
-		return ((float32(o.baseVal) + (float32(o.tailVal) * float32(math.Pow10(-int(o.tailOffset))))) * float32(math.Pow10(int(o.exp))))
+		return ((float32(base) + (float32(tail) * float32(math.Pow10(-int(o.tailOffset))))) * float32(math.Pow10(int(exp))))
 	case doubleLiteral:
-		if o.negExp {
-			o.exp = -o.exp
-		}
-		return ((float64(o.baseVal) + (float64(o.tailVal) * float64(math.Pow10(-int(o.tailOffset))))) * float64(math.Pow10(int(o.exp))))
+		return ((float64(base) + (float64(tail) * float64(math.Pow10(-int(o.tailOffset))))) * float64(math.Pow10(int(exp))))
 	}
 	return nil
 }

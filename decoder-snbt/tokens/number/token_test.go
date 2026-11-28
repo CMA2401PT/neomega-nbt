@@ -157,3 +157,30 @@ func TestNumber(t *testing.T) {
 	assertVal(int8(3), 'B')
 	// readNext()
 }
+
+// 在可接受前缀上读取值后，识别器仍能继续匹配同一个数字。
+func TestValPreservesPrefix(t *testing.T) {
+	for _, tc := range []struct {
+		prefix        string
+		digit         byte
+		before, after any
+	}{
+		{"-12", '3', int32(-12), int32(-123)},
+		{"1e-2", '0', float64(0.01), float64(1e-20)},
+		{"-1.5", '5', float64(-1.5), float64(-1.55)},
+	} {
+		var n NumberFinity
+		for _, b := range []byte(tc.prefix) {
+			n.Feed(b)
+		}
+		for i := 0; i < 2; i++ {
+			if got := n.Val(); got != tc.before {
+				t.Fatalf("%s 第 %d 次取值得到 %v", tc.prefix, i+1, got)
+			}
+		}
+		n.Feed(tc.digit)
+		if got := n.Val(); got != tc.after {
+			t.Errorf("%s%c 得到 %v，需要 %v", tc.prefix, tc.digit, got, tc.after)
+		}
+	}
+}
