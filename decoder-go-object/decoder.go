@@ -2,21 +2,29 @@ package decoder_go_object
 
 import (
 	nbt "neomega-nbt"
+	"reflect"
 )
 
+// SequenceTranslator 决定当前 Go 值的容器标签和写出方式。children 提供子节点的类型推断和解码。
+type SequenceTranslator interface {
+	SequenceType(t reflect.Type, children SequenceChildren) nbt.HighLevelValueType
+	DecodeSequence(value reflect.Value, staticTag nbt.HighLevelValueType, children SequenceChildren) (DecoderOverride, error)
+}
+
+// SequenceChildren 让序列复用当前转换的标量规则和子值自己的扩展。
+type SequenceChildren struct{ opt DecodeOption }
+
+func (c SequenceChildren) TypeOf(t reflect.Type) nbt.HighLevelValueType {
+	return StaticValueType(t, c.opt)
+}
+func (c SequenceChildren) DecoderFor(value any) (DecoderOverride, error) {
+	return WrapGetDecoder(c.opt)(value)
+}
+
 type DecodeOption struct {
+	Sequences SequenceTranslator
 	// 根标签，但是其实大多数情况下这个会被忽略或者留空
 	RootTag string
-	// SliceAsArray=false 时，
-	// 同理包括 []uint8 []int8 []uint32 []int32 []uint64 []int64
-	// SliceAsArray=true 时，
-	// []int32 等会被当作对应类型的 array 处理
-	// 特别的，对于[]any
-	// 当其长度为 0 时，报告为空列表，否则报告为第一个元素的类型
-	// 因为 []any 可能具有不同实际类型
-	// 所以从第二个元素开始（第一个元素通过 BeginNonEmptyList 报告类型）
-	// 通过 NextListElement 报告类型
-	SliceAsArray bool
 	// SortMapKey=false 时，map 的键值是随机访问的，否则会按字母序先排序
 	SortMapKey bool
 	// 一般为 "nbt" 即当存在这个标签时，使用标签指定的名字

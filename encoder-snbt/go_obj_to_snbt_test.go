@@ -3,6 +3,7 @@ package encoder_snbt
 import (
 	nbt "neomega-nbt"
 	decoder_go_object "neomega-nbt/decoder-go-object"
+	seqtrans "neomega-nbt/go-seq-trans"
 	"testing"
 )
 
@@ -12,8 +13,8 @@ func EncodeSNBT(v any, sliceAsArray bool) (string, error) {
 		v,
 		enc,
 		decoder_go_object.DecodeOption{
-			SliceAsArray: sliceAsArray,
-			SortMapKey:   true,
+			Sequences:  seqtrans.GopherTunnel{NumericSlicesAsArrays: sliceAsArray},
+			SortMapKey: true,
 		}); err != nil {
 		return "", err
 	}

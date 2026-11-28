@@ -1,11 +1,16 @@
 package v1_test
 
 import (
+	"bytes"
 	"fmt"
 	nbt "neomega-nbt"
 	decoder_go "neomega-nbt/decoder-go-object"
+	binarynbt "neomega-nbt/decoder-nbt"
 	encoder_go "neomega-nbt/encoder-go-object"
+	shim "neomega-nbt/encoder-shim"
+	seqtrans "neomega-nbt/go-seq-trans"
 	preset "neomega-nbt/presets/v1"
+	seqio "neomega-nbt/seq-io"
 )
 
 func Example() {
@@ -87,4 +92,44 @@ func Example_customValue() {
 	}
 	fmt.Println(text, distance)
 	// Output: 1250 1.25
+}
+
+// namedCompound 接收根名，其余事件由嵌入的 Go 对象接收器处理。
+type namedCompound struct {
+	nbt.EncoderHighLevel
+	name string
+}
+
+func (c *namedCompound) WriteRootTag(name string, tag nbt.HighLevelValueType) error {
+	if tag != nbt.ComplexCompound {
+		return fmt.Errorf("文档根必须是 Compound，实际为 %v", tag)
+	}
+	c.name = name
+	return c.EncoderHighLevel.WriteRootTag(name, tag)
+}
+
+func Example_customDocument() {
+	original := preset.Document{Name: "Level", Value: preset.Compound{"items": []string{}}}
+	data, err := preset.EncodeDocument(original, preset.EncodingBigEndian)
+	if err != nil {
+		panic(err)
+	}
+
+	// 用显式序列接收值树，同时从根事件取得名字。流读取一次消费一个根。
+	var value preset.Compound
+	root := &namedCompound{EncoderHighLevel: encoder_go.NewGoObjEncoder(&value, encoder_go.EncodeOption{Sequences: seqtrans.Explicit{}})}
+	err = binarynbt.DecodeFromIOReader[binarynbt.BigEndian[seqio.OffsetReader]](bytes.NewReader(data), shim.NewEncoderShim(root))
+	if err != nil {
+		panic(err)
+	}
+
+	// items 自己带着空列表的元素声明，普通文档入口就能把它写回。
+	doc := preset.Document{Name: root.name, Value: value}
+	back, err := preset.EncodeDocument(doc, preset.EncodingBigEndian)
+	if err != nil {
+		panic(err)
+	}
+	items := doc.Value["items"].(seqtrans.Sequence)
+	fmt.Println(doc.Name, items.DeclaredElement == nbt.TrivialString, bytes.Equal(data, back))
+	// Output: Level true true
 }

@@ -9,6 +9,7 @@ import (
 	nbt "neomega-nbt"
 	encoder_go_object "neomega-nbt/encoder-go-object"
 	encoder_shim "neomega-nbt/encoder-shim"
+	seqtrans "neomega-nbt/go-seq-trans"
 	seq_io "neomega-nbt/seq-io"
 )
 
@@ -39,7 +40,7 @@ func (e *documentEncoder) WriteRootTag(name string, kind nbt.HighLevelValueType)
 func ReadDocument(r io.Reader, encoding Encoding) (Document, error) {
 	var d Document
 	enc := &documentEncoder{
-		EncoderHighLevel: encoder_go_object.NewGoObjEncoder(&d.Value, OptDecodeFromNBT{}.EncodeOption),
+		EncoderHighLevel: encoder_go_object.NewGoObjEncoder(&d.Value, encoder_go_object.EncodeOption{Sequences: seqtrans.GopherTunnel{}}),
 		document:         &d,
 	}
 	err := decodeNBT(seq_io.NewOffsetReader(r), encoder_shim.NewEncoderShim(enc), encoding)

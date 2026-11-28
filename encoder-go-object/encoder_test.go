@@ -17,16 +17,6 @@ func Encode(v any, operates func(*GoObjEncoder)) {
 	operates(enc)
 }
 
-func EncodeWithOpt(v any, operates func(*GoObjEncoder), opt EncodeOption) {
-	enc := &GoObjEncoder{
-		Current: Current{
-			PtrToData: v,
-		},
-		EncodeOption: opt,
-	}
-	operates(enc)
-}
-
 type MyInt8Override int8
 
 func (i *MyInt8Override) GetReciver(valueType nbt.HighLevelValueType) (
@@ -603,23 +593,6 @@ func TestEncode(t *testing.T) {
 		e.EndComplexArray()
 	})
 	_, ok = fany.([3]uint8)
-	if !ok {
-		t.Errorf("error type, get %T", fany)
-	}
-	expect(fany, "[3 2 1]")
-
-	// 指针-array 类型
-	EncodeWithOpt(&fany, func(e *GoObjEncoder) {
-		e.WriteRootTag("", nbt.ComplexByteArray)
-		e.BeginComplexArray(nbt.TrivialByte, 3)
-		e.WriteInt8(3, nbt.ValuePosArray)
-		e.NextArrayElement()
-		e.WriteInt8(2, nbt.ValuePosArray)
-		e.NextArrayElement()
-		e.WriteInt8(1, nbt.ValuePosArray)
-		e.EndComplexArray()
-	}, EncodeOption{ArrayAsSlice: true, UseInt8Sequence: true})
-	_, ok = fany.([]int8)
 	if !ok {
 		t.Errorf("error type, get %T", fany)
 	}

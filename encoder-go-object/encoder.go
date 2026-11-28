@@ -20,17 +20,15 @@ type Aux struct {
 	parentArrayConstructor ArrayConstructor
 }
 
+// SequenceTranslator 选择当前目标的列表或数组构造器。
+type SequenceTranslator interface {
+	SequenceReceiver(target reflect.Value, tag nbt.HighLevelValueType) (ValueReciver, error)
+}
+
 type EncodeOption struct {
-	// nbt 键标签名，一般为 "nbt"，留空自动设置为 "nbt"
+	Sequences SequenceTranslator
+	// TagName 默认为 nbt。
 	TagName string
-	// 当没有明确指定类型，例如 &any 时，遇到 List[Byte] 和 ByteArray 时
-	// 构造为 []int8, [...]int8 而不是  []uint8, [...]uint8
-	UseInt8Sequence bool
-	// ArrayAsSlice
-	// 当没有明确指定类型时，例如 &any 时
-	// 如果遇到 ByteArray，IntArray 和 LongArray 时
-	// 构造为 []int8/[]uint8 []int32 []int64 而不是 [...]int8/[...]uint8 [...]int32 [...]int64
-	ArrayAsSlice bool
 }
 
 type GoObjEncoder struct {
@@ -70,6 +68,9 @@ func ExpandReciver(ptrToData any, valueType nbt.HighLevelValueType, opt EncodeOp
 	elem := val.Elem()
 	if elem.Kind() == reflect.Pointer {
 		return ExpandReciver(elem.Interface(), valueType, opt)
+	}
+	if (valueType.IsArray() || valueType.IsList()) && opt.Sequences != nil {
+		return opt.Sequences.SequenceReceiver(elem, valueType)
 	}
 	if elem.Kind() == reflect.Interface {
 		// ptrToData=&any
@@ -231,11 +232,11 @@ func (e *GoObjEncoder) EndComplexArray() error {
 func (e *GoObjEncoder) HasFlag(flag nbt.Flag) bool {
 	switch flag {
 	case nbt.FLAG_SUPPORT_TYPE_ERASE:
-		return e.Current.ListConstructor.HasFlag(flag)
+		return e.Current.ListConstructor != nil && e.Current.ListConstructor.HasFlag(flag)
 	case nbt.FLAG_OMIT_LIST_LEN:
-		return e.Current.ListConstructor.HasFlag(flag)
+		return e.Current.ListConstructor != nil && e.Current.ListConstructor.HasFlag(flag)
 	case nbt.FLAG_OMIT_ARRAY_LEN:
-		return e.Current.ArrayConstructor.HasFlag(flag)
+		return e.Current.ArrayConstructor != nil && e.Current.ArrayConstructor.HasFlag(flag)
 	}
 	return false
 }

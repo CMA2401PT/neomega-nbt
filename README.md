@@ -69,27 +69,31 @@ SNBT preset 要求输入恰好包含一个值，允许前后空白。若要解�
 
 NBT 的整数有明确位宽。需要稳定的数据类型时，优先使用 `int8`、`int16`、`int32`、`int64`；`int`、`uint` 默认作为 Int 写出，设置源端 `IntAsInt64` 后作为 Long。无符号数沿用同位宽整数的位模式，例如 `uint8(255)` 写为 Byte 的 `-1`。`bool` 对应 Byte 的 `0` 和 `1`。
 
-NBT 的 List 与数值数组是不同的类型。List 统一声明元素类型，可以嵌套其他容器；数值数组专门保存 Byte、Int 或 Long。
+NBT 的 List 只声明一层元素类型。例如，一个 List 可以装两个 List，两个子列表可以分别声明 Int 和 String。ByteArray、IntArray、LongArray 则是三种独立的标签。为业务结构体指定了具体字段类型时，库会按这个类型填充。没有预先定义结构、读入 `any` 时，可以在转换选项的 `Sequences` 字段指定 `go-seq-trans` 包的 translator。它决定当前转换如何在 Go 值和 NBT 序列之间映射。
 
-- Go slice 默认写成 List。设置源端 `SliceAsArray` 后，`int8/uint8`、`int32/uint32`、`int64/uint64` 的 slice 写成对应数值数组，bool slice 写成 ByteArray。
-- 对应元素类型的 Go 定长数组直接写成数值数组，例如 `[3]int32` 写成 IntArray。
-- map 和结构体写成 Compound。结构体默认使用 `nbt` 标签命名字段，支持 `-` 和 `omitempty`；`omitempty` 按 Go 零值判断。
+| translator | NBT → Go 的动态表示 | Go → NBT 的默认规则 |
+| --- | --- | --- |
+| `GopherTunnel`（默认） | 声明为 String 的 List 读成 `[]string`，其他标量和 Compound 列表也保留具体元素类型。数值数组读成定长数组。 | slice 写成 List，支持的数值定长数组写成对应的 Array。 |
+| `GoMC` | List 读成 `[]any`，数值数组读成数值 slice。 | 优先把 Byte、Int、Long 元素的序列写成数值数组。一个非空的 `List<Int>` 经 `any` 写回可能成为 IntArray。 |
+| `Explicit` | 每个动态序列都读成 `go-seq-trans` 包的 `Sequence`，子序列也使用同一表示。 | 直接按节点的标签、列表元素声明和子值写回。适合移动或修改必须保留标签的未知字段。 |
 
-源端选项属于 `decoder-go-object.DecodeOption`，因为它控制如何读取 Go 对象。`OptEncodeToSNBT` 是它的别名，`OptEncodeToNBT` 则嵌入了它。例如，需要稳定的 map 输出顺序时，设置 `SortMapKey: true`；默认遍历顺序不固定。
+默认规则把非空的嵌套列表读成 `[]any`，因为各个子容器可以有不同的类型或长度。空列表没有实际子值，所以用 slice 的静态元素类型保存声明。例如，`[][]any{}` 表示声明子元素为 List 的空列表，`[][0]int32{}` 表示声明子元素为 IntArray 的空列表，`[]any{}` 表示没有元素声明的空列表。
 
-接收端选项属于 `encoder-go-object.EncodeOption`。`OptDecodeFromSNBT` 是它的别名，`OptDecodeFromNBT` 嵌入了它。接收为 `any` 时，Compound 构造成 `map[string]any`；NBT 中有明确元素类型的 List 尽量构造成对应 slice；数值数组默认构造成 Go 定长数组。设置 `ArrayAsSlice` 可改为 slice，设置 `UseInt8Sequence` 可让动态构造的字节序列使用 `int8`，而不是默认的 `uint8`。
+`Sequence.Tag` 区分 List 和三种数值数组。List 的 `DeclaredElement` 记录该层声明的元素类型，`nbt.Invalid` 表示没有声明，因此无需再保存一个“允许变型”的开关。SNBT 的 `[1, "two"]` 和 `[]` 都没有元素声明。前者可以写回 SNBT，写为二进制时会因元素类型不同而返回错误。显式声明为 Int 的列表在编辑后仍会检查每个元素。
 
-读取 SNBT 时，接收端若允许列表元素变换类型，列表可以构造成 `[]any`。例如 `[1, "two"]` 可以读入 `[]any`，但不能直接写成二进制 NBT 的 List，因为二进制列表要求所有元素具有同一个 NBT 类型。
+同一套规则可用于二进制 NBT 和 SNBT，也可以为读写分别选择。例如，`v1.OptDecodeFromSNBT{Sequences: seqtrans.Explicit{}}` 会将 SNBT 序列读为显式节点。默认的 `seqtrans.GopherTunnel{}` 可以单独配置。`NumericSlicesAsArrays` 将静态元素类型适用的数值 slice 写为对应数组。`ArraysAsSlices` 将数值数组读成 slice，`SignedBytes` 让动态字节序列使用 `int8`。
+
+map 和结构体写成 Compound。结构体默认使用 `nbt` 标签命名字段，支持 `-` 和 `omitempty`。Go 源端的 `SortMapKey` 可以稳定 map 的输出顺序。
 
 ### 编辑带根名称的文档
 
 编辑未知字段较多的 NBT 时，需要同时保留根名称和各字段的标签类型。`presets/v1.Document` 将根名称与 Compound 放在一起，`DecodeDocument(data, encoding)` 要求字节中恰好包含一个 Compound 根。`ReadDocument(reader, encoding)` 只消费一个根，适合连续记录。修改 `document.Value` 后，用 `EncodeDocument(document, encoding)` 写回。连续根记录可以使用 `DecodeDocuments` 和 `EncodeDocuments` 批量读写。
 
-Document 使用默认的 Go 类型映射：slice 表示 List，数值定长数组表示 NBT Array。因此，同一个文档中的 Int List 和 IntArray 可以分别保留。`Array(values)` 从数值 slice 构造显式数组，`ArrayValues[T](value)` 将解码后的数组复制为 slice。`Compounds(value)` 读取 Compound 列表，也接受没有元素类型的空列表。
+文档只有根名 `Name` 和一棵值树 `Value`。默认入口将标签编码在 Go 值的类型里。`Array(values)` 从数值 slice 构造定长数组，`ArrayValues[T](value)` 将这种数组复制为 slice，`Compounds(value)` 读取 Compound 列表。完整示例见 [examples/document/main.go](examples/document/main.go)。
 
-完整的创建、解码、修改和写回流程见 [`examples/document/main.go`](examples/document/main.go)。
+需要为动态字段选择其他 Go 表示时，普通对象入口 `DecodeFromNBTBytes` 可通过 `opt.Sequences` 选择规则。若还要保留根名，可以用 `decoder-nbt` 读出事件，在 `WriteRootTag` 保存名字，其余事件通过 shim 交给设置了 translator 的 Go 对象接收器。显式序列读出来以后，普通的 `EncodeDocument(doc, encoding)` 就能写回它的标签。需要自定义写出规则时，用 `EncodeToNBTBytes(doc.Value, opt)`，并设置 `opt.RootTag = doc.Name`。[保留根名和空列表声明的组合示例](presets/v1/example_test.go)
 
-重新编码保留根名称和标签类型；Go map 的字段顺序可以变化。需要保持 Compound 字段顺序的纯编码转换，使用 `ConvertNBT`。
+Compound 使用 Go map，因此字段顺序可以变化。需要保留原有字段顺序的纯编码转换可以用 `ConvertNBT`。
 
 ### 为什么经过 SNBT 后不一定得到相同字节
 

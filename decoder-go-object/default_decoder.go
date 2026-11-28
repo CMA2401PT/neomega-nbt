@@ -9,7 +9,12 @@ import (
 )
 
 func GetDefaultDecoder(orig any, opt DecodeOption) (o DecoderOverride, err error) {
-	orig, val, kind, valueType := UnpackAny(orig, opt.SliceAsArray, opt.IntAsInt64)
+	orig, val, kind, valueType := UnpackAny(orig, opt.IntAsInt64)
+	if (kind == reflect.Slice || kind == reflect.Array) && opt.Sequences != nil {
+		children := SequenceChildren{opt}
+		tag := opt.Sequences.SequenceType(val.Type(), children)
+		return opt.Sequences.DecodeSequence(val, tag, children)
+	}
 	if !valueType.IsValid() {
 		err = fmt.Errorf("unaccapt value %v to nbt value type", orig)
 		return
@@ -18,10 +23,10 @@ func GetDefaultDecoder(orig any, opt DecodeOption) (o DecoderOverride, err error
 		return TrivialValueDecoder{orig, val, kind, valueType, opt.IntAsInt64}, nil
 	}
 	if valueType.IsArray() {
-		return ArrayValueDecoder{orig, val, kind, valueType}, nil
+		return ArrayValueDecoder{val: val, arrayValueType: valueType}, nil
 	}
 	if valueType.IsList() {
-		return ListValueDecoder{orig, val, kind, opt}, nil
+		return ListValueDecoder{val, SequenceChildren{opt}}, nil
 	}
 	if valueType.IsCompound() {
 		if kind == reflect.Map {
@@ -33,15 +38,21 @@ func GetDefaultDecoder(orig any, opt DecodeOption) (o DecoderOverride, err error
 }
 
 // 将一个 any 类型去除指针化，并获得 go 的反射值，类型和 nbt 类型
-func UnpackAny(orig any, sliceAsArray bool, intAsInt64 bool) (any, reflect.Value, reflect.Kind, nbt.HighLevelValueType) {
+func UnpackAny(orig any, intAsInt64 bool) (any, reflect.Value, reflect.Kind, nbt.HighLevelValueType) {
 	val := reflect.ValueOf(orig)
 	kind := val.Kind()
 	for val.Kind() == reflect.Pointer {
-		orig = val.Elem().Interface()
-		val = reflect.ValueOf(orig)
+		if val.IsNil() {
+			return nil, reflect.Value{}, reflect.Invalid, nbt.Invalid
+		}
+		val = val.Elem()
+		orig = val.Interface()
+		if val.Kind() == reflect.Interface {
+			val = reflect.ValueOf(orig)
+		}
 		kind = val.Kind()
 	}
-	vt := ReflectKindToHighLevelValueType(kind, func() reflect.Type { return val.Type() }, sliceAsArray, intAsInt64)
+	vt := ReflectKindToHighLevelValueType(kind, func() reflect.Type { return val.Type() }, intAsInt64)
 	return orig, val, kind, vt
 }
 
@@ -62,10 +73,8 @@ func (d TrivialValueDecoder) DecodeTo(valuePos nbt.ValuePos, encoder nbt.Encoder
 }
 
 type ListValueDecoder struct {
-	orig any
-	val  reflect.Value
-	kind reflect.Kind
-	opt  DecodeOption
+	val      reflect.Value
+	children SequenceChildren
 }
 
 func (ListValueDecoder) GetNBType() nbt.HighLevelValueType {
@@ -73,68 +82,115 @@ func (ListValueDecoder) GetNBType() nbt.HighLevelValueType {
 }
 
 func (d ListValueDecoder) DecodeTo(_ nbt.ValuePos, encoder nbt.EncoderHighLevel, decodeChild GetDecoderFunc) error {
-	// fast path ([]int8,[]uint8,[]int32,...)
-	ok, err := HighLevelDecodeListToFastPath(d.orig, d.val, d.kind, encoder, d.opt)
-	if ok {
+	if ok, err := HighLevelDecodeListToFastPath(d.val, encoder); ok {
 		return err
 	}
-	// end fast path
-	val := d.val
-	elem := val.Type().Elem()
-	n := val.Len()
-	et := ReflectKindToHighLevelValueType(elem.Kind(), func() reflect.Type { return elem }, d.opt.SliceAsArray, d.opt.IntAsInt64)
-	// Nonempty lists take their wire type from the child decoder, including overrides.
-	// The reflected Go kind alone may describe a different NBT representation.
-	elementTypeMayChange := false
-	if n > 0 {
-		first, err := decodeChild(val.Index(0).Interface())
-		if err != nil {
-			return err
-		}
-		et = first.GetNBType()
-		elementTypeMayChange = elem.Kind() == reflect.Interface && encoder.HasFlag(nbt.FLAG_SUPPORT_TYPE_ERASE)
-	} else if elem.Implements(reflect.TypeOf((*DecoderOverride)(nil)).Elem()) && elem.Kind() != reflect.Pointer {
-		et = reflect.Zero(elem).Interface().(DecoderOverride).GetNBType()
+	var declared nbt.HighLevelValueType
+	if d.val.Len() == 0 {
+		declared = d.children.TypeOf(d.val.Type().Elem())
 	}
-	if !et.IsValid() {
-		if n == 0 {
-			return encoder.BeginAndEndComplexEmptyList()
+	return WriteSequence(d.val, nbt.ComplexList, declared, encoder, decodeChild)
+}
+
+// StaticValueType 推断空列表的元素声明，不为嵌套数组构造假数据。接口元素没有静态声明。
+func StaticValueType(t reflect.Type, opt DecodeOption) nbt.HighLevelValueType {
+	for t.Kind() == reflect.Pointer {
+		if t.Implements(reflect.TypeFor[DecoderOverride]()) {
+			return reflect.New(t.Elem()).Interface().(DecoderOverride).GetNBType()
 		}
-		return fmt.Errorf("unacceptable type %v to nbt list element", elem)
+		t = t.Elem()
 	}
-	typeCheck := !elementTypeMayChange
+	if t.Kind() == reflect.Interface {
+		return nbt.Invalid
+	}
+	if t.Implements(reflect.TypeFor[DecoderOverride]()) {
+		return reflect.Zero(t).Interface().(DecoderOverride).GetNBType()
+	}
+	if (t.Kind() == reflect.Slice || t.Kind() == reflect.Array) && opt.Sequences != nil {
+		return opt.Sequences.SequenceType(t, SequenceChildren{opt})
+	}
+	return ReflectKindToHighLevelValueType(t.Kind(), func() reflect.Type { return t }, opt.IntAsInt64)
+}
+
+// NewSequenceDecoder 将已选定的容器标签与当前 Go 序列绑定，子值继续由调用方提供的规则读取。
+func NewSequenceDecoder(v reflect.Value, tag nbt.HighLevelValueType, children SequenceChildren) (DecoderOverride, error) {
+	if tag.IsList() {
+		return ListValueDecoder{v, children}, nil
+	}
+	if tag.IsArray() {
+		return ArrayValueDecoder{val: v, arrayValueType: tag}, nil
+	}
+	return nil, fmt.Errorf("unsupported sequence %s for %s", tag, v.Type())
+}
+
+// WriteSequence 把各元素交给子解码器。声明为空时由首元素决定二进制列表头，支持异型的接收端可继续接受不同类型。
+func WriteSequence(values reflect.Value, tag, declared nbt.HighLevelValueType, dst nbt.EncoderHighLevel, child GetDecoderFunc) error {
+	array := tag.IsArray()
+	if array {
+		declared = tag.ArrayElement()
+	} else if !tag.IsList() {
+		return fmt.Errorf("invalid sequence tag %v", tag)
+	}
+	if declared != nbt.Invalid && declared.LowLevelType() == nbt.TagEnd {
+		return fmt.Errorf("invalid list element tag %v", declared)
+	}
+	n := values.Len()
 	if n == 0 {
-		return encoder.BeginAndEndComplexEmptyTypedList(et)
+		if array {
+			return dst.BeginAndEndComplexEmptyArray(declared)
+		}
+		if declared == nbt.Invalid {
+			return dst.BeginAndEndComplexEmptyList()
+		}
+		return dst.BeginAndEndComplexEmptyTypedList(declared)
 	}
-	if err := encoder.BeginNonEmptyList(et, n, elementTypeMayChange); err != nil {
-		return err
+	element := values.Type().Elem()
+	dynamic := element.Kind() == reflect.Interface || element.Implements(reflect.TypeFor[DecoderOverride]())
+	mixed := !array && declared == nbt.Invalid && dynamic && dst.HasFlag(nbt.FLAG_SUPPORT_TYPE_ERASE)
+	pos := nbt.ValuePosList
+	if array {
+		pos = nbt.ValuePosArray
 	}
 	for i := range n {
-		elem := val.Index(i).Interface()
-		decodedElem, err := decodeChild(elem)
+		d, err := child(values.Index(i).Interface())
 		if err != nil {
 			return err
 		}
-		vt := decodedElem.GetNBType()
-		if i != 0 {
-			if typeCheck && vt != et {
-				return fmt.Errorf("mismatch list element type %v(%v) with declared type %v", vt, val.Type(), et)
-			}
-			if err := encoder.NextListElement(vt); err != nil {
-				return err
-			}
+		t := d.GetNBType()
+		if t.LowLevelType() == nbt.TagEnd {
+			return fmt.Errorf("invalid sequence element %d", i)
 		}
-		if err := decodedElem.DecodeTo(nbt.ValuePosList, encoder, decodeChild); err != nil {
+		if i == 0 && declared == nbt.Invalid {
+			declared = t
+		}
+		if !mixed && t != declared {
+			return fmt.Errorf("sequence element %d is %s, expected %s", i, t, declared)
+		}
+		switch {
+		case i == 0 && array:
+			err = dst.BeginComplexArray(declared, n)
+		case i == 0:
+			err = dst.BeginNonEmptyList(declared, n, mixed)
+		case array:
+			err = dst.NextArrayElement()
+		default:
+			err = dst.NextListElement(t)
+		}
+		if err != nil {
+			return err
+		}
+		if err = d.DecodeTo(pos, dst, child); err != nil {
 			return err
 		}
 	}
-	return encoder.EndComplexList()
+	if array {
+		return dst.EndComplexArray()
+	}
+	return dst.EndComplexList()
 }
 
 type ArrayValueDecoder struct {
-	orig           any
 	val            reflect.Value
-	kind           reflect.Kind
 	arrayValueType nbt.HighLevelValueType
 }
 
@@ -142,12 +198,15 @@ func (d ArrayValueDecoder) GetNBType() nbt.HighLevelValueType {
 	return d.arrayValueType
 }
 
-func (d ArrayValueDecoder) DecodeTo(_ nbt.ValuePos, encoder nbt.EncoderHighLevel, _ GetDecoderFunc) error {
+func (d ArrayValueDecoder) DecodeTo(_ nbt.ValuePos, encoder nbt.EncoderHighLevel, child GetDecoderFunc) error {
 	val := d.val
+	if val.Type().Elem().Kind() == reflect.Interface || val.Type().Elem().Implements(reflect.TypeFor[DecoderOverride]()) {
+		return WriteSequence(val, d.arrayValueType, nbt.Invalid, encoder, child)
+	}
 	n := val.Len()
 	et, write := GetArrayElementWritor(val, encoder)
-	if et == nbt.Invalid {
-		return fmt.Errorf("unaccaptable array element type  %v", val.Type().Elem())
+	if et != d.arrayValueType.ArrayElement() {
+		return WriteSequence(val, d.arrayValueType, nbt.Invalid, encoder, child)
 	}
 	if n == 0 {
 		return encoder.BeginAndEndComplexEmptyArray(et)
@@ -204,18 +263,25 @@ func (d StructValueDecoder) DecodeTo(_ nbt.ValuePos, encoder nbt.EncoderHighLeve
 		}
 		fieldValue := val.Field(i)
 
-		// 1. 匿名字段优先处理（语义不变）
-		if fieldType.Anonymous {
-			if err := (StructValueDecoder{val: fieldValue, opt: d.opt, root: false, shared: d.shared}).DecodeTo(
-				nbt.ValuePosCompoundOrRoot, encoder, getDecoder,
-			); err != nil {
-				return err
-			}
-			continue
-		}
 		rawTag := fieldType.Tag.Get(d.opt.TagName)
 		if rawTag == "-" {
 			continue
+		}
+		if fieldType.Anonymous {
+			embedded := fieldValue
+			if embedded.Kind() == reflect.Pointer && embedded.Type().Elem().Kind() == reflect.Struct {
+				if embedded.IsNil() {
+					continue
+				}
+				embedded = embedded.Elem()
+			}
+			if embedded.Kind() == reflect.Struct {
+				group := StructValueDecoder{val: embedded, opt: d.opt, shared: d.shared}
+				if err := group.DecodeTo(nbt.ValuePosCompoundOrRoot, encoder, getDecoder); err != nil {
+					return err
+				}
+				continue
+			}
 		}
 		// 2. 解析主名和选项
 		name := rawTag

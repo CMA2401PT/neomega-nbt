@@ -9,6 +9,7 @@ import (
 	encoder_go_object "neomega-nbt/encoder-go-object"
 	encoder_shim "neomega-nbt/encoder-shim"
 	encoder_snbt "neomega-nbt/encoder-snbt"
+	seqtrans "neomega-nbt/go-seq-trans"
 	seq_io "neomega-nbt/seq-io"
 	"strings"
 )
@@ -24,10 +25,16 @@ type OptSNBTToNBT struct {
 
 // DecodeFromSNBT requires exactly one value, optionally surrounded by whitespace.
 func DecodeFromSNBT(data string, ptr any, opt OptDecodeFromSNBT) error {
+	if opt.Sequences == nil {
+		opt.Sequences = seqtrans.GopherTunnel{}
+	}
 	return decodeSNBT(data, encoder_go_object.NewGoObjEncoder(ptr, opt), "")
 }
 
 func EncodeToSNBT(data any, opt OptEncodeToSNBT) (string, error) {
+	if opt.Sequences == nil {
+		opt.Sequences = seqtrans.GopherTunnel{}
+	}
 	encoder, result := encoder_snbt.NewEncoderToBytes(nil)
 	if err := decoder_go_object.HighLevelDecodeTo(data, encoder, opt); err != nil {
 		return "", err

@@ -25,10 +25,10 @@ func ExpandPointer(ptrToData any, valueType nbt.HighLevelValueType, val reflect.
 		}
 		return
 	case nbt.ComplexList:
-		vr.ListConstructor = NewPtrListConstructor(val, opt)
+		vr.ListConstructor = NewPtrListConstructor(val)
 		return
 	case nbt.ComplexByteArray, nbt.ComplexLongArray, nbt.ComplexIntArray:
-		vr.ArrayConstructor = NewPtrArrayConstructor(val, opt)
+		vr.ArrayConstructor = NewPtrArrayConstructor(val)
 		return
 	}
 	return vr, fmt.Errorf("cannot encode %v to %T", valueType, ptrToData)
@@ -47,10 +47,10 @@ func ExpandAny(ptrToData any, valueType nbt.HighLevelValueType, val reflect.Valu
 		vr.CompoundConstructor = NewAnyCompoundConstructor(val, opt)
 		return
 	case nbt.ComplexList:
-		vr.ListConstructor = NewAnyListConstructor(val, opt)
+		vr.ListConstructor = NewAnyListConstructor(val, false)
 		return
 	case nbt.ComplexByteArray, nbt.ComplexLongArray, nbt.ComplexIntArray:
-		vr.ArrayConstructor = NewAnyArrayConstructor(val, opt)
+		vr.ArrayConstructor = NewAnyArrayConstructor(val, false, false)
 		return
 	}
 	return vr, fmt.Errorf("cannot encode %v to %T", valueType, ptrToData)
@@ -128,9 +128,9 @@ func (c *PtrMapCompoundConstructor) OnCompoundFinish() error {
 }
 
 type PtrStructCompoundConstructor struct {
-	value     reflect.Value
-	lastField reflect.Value
-	opt       EncodeOption
+	value        reflect.Value
+	taggedFields map[string]reflect.StructField
+	opt          EncodeOption
 }
 
 func NewPtrStructCompoundConstructor(val reflect.Value, opt EncodeOption) CompoundConstructor {
@@ -150,145 +150,149 @@ func (c *PtrStructCompoundConstructor) GetTagPointer(
 ) (any, error) {
 
 	t := c.value.Type()
-
-	// 1. 优先：字段名匹配
-	if f, ok := t.FieldByName(tag); ok && f.Tag.Get(c.opt.TagName) == "" {
-		v := c.value.FieldByIndex(f.Index)
-		if !v.CanSet() {
-			return nil, fmt.Errorf("field %s cannot be set", tag)
+	f, found := t.FieldByName(tag)
+	if !found || f.Tag.Get(c.opt.TagName) != "" {
+		if c.taggedFields == nil {
+			c.taggedFields = make(map[string]reflect.StructField)
+			// 只为按标签查找的结构体建立索引；提升字段的路径也保留在 StructField 中。
+			for _, candidate := range reflect.VisibleFields(t) {
+				if candidate.PkgPath != "" {
+					continue
+				}
+				name, _, _ := strings.Cut(candidate.Tag.Get(c.opt.TagName), ",")
+				if name == "-" {
+					continue
+				}
+				if name == "" {
+					name = candidate.Name
+				}
+				if _, exists := c.taggedFields[name]; !exists {
+					c.taggedFields[name] = candidate
+				}
+			}
 		}
-		c.lastField = v
-		return v.Addr().Interface(), nil
-	}
-
-	found := false
-	// 2. struct tag 匹配（假设使用 `nbt` tag）
-	for i := 0; i < t.NumField(); i++ {
-		f := t.Field(i)
-		if f.PkgPath != "" {
-			continue
-		}
-
-		raw := f.Tag.Get(c.opt.TagName)
-		if raw == "-" {
-			continue
-		}
-		name := raw
-		if i := strings.IndexByte(raw, ','); i >= 0 {
-			name = raw[:i]
-		}
-		if name == "" {
-			name = f.Name
-		}
-		if name == tag {
-			v := c.value.Field(i)
-			c.lastField = v
-			found = true
-			return v.Addr().Interface(), nil
-		}
+		f, found = c.taggedFields[tag]
 	}
 	if !found {
 		var omit any
 		return &omit, nil
 	}
-
-	return nil, fmt.Errorf("no such field for tag %q", tag)
+	v := c.value
+	for _, index := range f.Index {
+		if v.Kind() == reflect.Pointer {
+			if v.IsNil() {
+				if !v.CanSet() {
+					return nil, fmt.Errorf("field %s cannot be set", tag)
+				}
+				v.Set(reflect.New(v.Type().Elem()))
+			}
+			v = v.Elem()
+		}
+		v = v.Field(index)
+	}
+	if !v.CanSet() {
+		return nil, fmt.Errorf("field %s cannot be set", tag)
+	}
+	return v.Addr().Interface(), nil
 }
 
 func (c *PtrStructCompoundConstructor) OnNextElement() error    { return nil }
 func (c *PtrStructCompoundConstructor) OnCompoundFinish() error { return nil }
 
-type PtrListConstructor struct {
-	postponeReciver reflect.Value
-	opt             EncodeOption
-	append          func() error
-	finish          func() error
+// sequenceTarget 保存当前元素，等到 Next 或 Finish 才提交。List 和数值数组共享这一生命周期。
+type sequenceTarget struct {
+	dst     reflect.Value
+	items   reflect.Value
+	element reflect.Value
+	index   int
 }
 
-func NewPtrListConstructor(rv reflect.Value, opt EncodeOption) ListConstructor {
-	return &PtrListConstructor{
-		postponeReciver: rv,
-		opt:             opt,
+func (s *sequenceTarget) begin(length int) (any, error) {
+	s.index = 0
+	switch s.dst.Kind() {
+	case reflect.Array:
+		if s.dst.Len() < length {
+			return nil, fmt.Errorf("sequence length %d exceeds %s", length, s.dst.Type())
+		}
+		s.items = s.dst
+	case reflect.Slice:
+		s.items = reflect.MakeSlice(s.dst.Type(), length, length)
+	default:
+		return nil, fmt.Errorf("%s cannot receive a sequence", s.dst.Type())
 	}
+	s.element = reflect.New(s.dst.Type().Elem()).Elem()
+	return s.element.Addr().Interface(), nil
 }
 
-func (c *PtrListConstructor) NonTypedEmptyList() error {
-	sliceType := c.postponeReciver.Type()
-	c.postponeReciver.Set(reflect.MakeSlice(sliceType, 0, 0))
+func (s *sequenceTarget) OnNextElement() error {
+	if s.index < s.items.Len() {
+		s.items.Index(s.index).Set(s.element)
+	} else {
+		s.items = reflect.Append(s.items, s.element)
+	}
+	s.index++
 	return nil
 }
 
-func (c *PtrListConstructor) HasFlag(flag nbt.Flag) bool {
-	switch flag {
-	case nbt.FLAG_OMIT_LIST_LEN:
-		return c.postponeReciver.Type().Kind() == reflect.Slice // 这个实现支持动态扩容，所以不必准确报告 list 长度
-	case nbt.FLAG_SUPPORT_TYPE_ERASE:
-		return c.postponeReciver.Type().Elem().Kind() == reflect.Interface // 若传入为 invalid 类型，则 判断是否为 []any
-	default:
-		return false
+func (s *sequenceTarget) finish() error {
+	if s.dst.Kind() == reflect.Slice {
+		s.dst.Set(s.items.Slice(0, s.index))
 	}
+	return nil
 }
 
-func (c *PtrListConstructor) GetReusableElementPointer(valueType nbt.HighLevelValueType, len int, elementTypeMayChange bool) (any, error) {
-	rvT := c.postponeReciver.Type()
-	et := rvT.Elem()
-	if elementTypeMayChange && et.Kind() != reflect.Interface {
-		return nil, fmt.Errorf("%v not support type erase", et)
+func (s *sequenceTarget) end() error {
+	if err := s.OnNextElement(); err != nil {
+		return err
 	}
-	tmpElemPtr := reflect.New(et)
-	elem := tmpElemPtr.Elem()
-	switch rvT.Kind() {
-	case reflect.Slice:
-		s := reflect.MakeSlice(rvT, 0, len)
-		c.append = func() error {
-			s = reflect.Append(s, elem)
-			return nil
-		}
-		c.finish = func() error {
-			c.postponeReciver.Set(s)
-			return nil
-		}
-	case reflect.Array:
-		c.postponeReciver.SetZero()
-		i := 0
-		c.append = func() error {
-			c.postponeReciver.Index(i).Set(elem)
-			i += 1
-			return nil
-		}
-		c.finish = func() error {
-			return nil
-		}
-	default:
-		return nil, fmt.Errorf("%v cannot receive list", rvT)
-	}
-
-	return tmpElemPtr.Interface(), nil
+	return s.finish()
 }
 
-func (c *PtrListConstructor) OnListFinish() error {
-	if err := c.append(); err != nil {
+type PtrListConstructor struct{ sequenceTarget }
+
+func NewPtrListConstructor(rv reflect.Value) ListConstructor {
+	return &PtrListConstructor{sequenceTarget{dst: rv}}
+}
+func (c *PtrListConstructor) NonTypedEmptyList() error {
+	if _, err := c.begin(0); err != nil {
 		return err
 	}
 	return c.finish()
 }
-
-func (c *PtrListConstructor) OnNextElement() error {
-	return c.append()
+func (c *PtrListConstructor) HasFlag(f nbt.Flag) bool {
+	switch f {
+	case nbt.FLAG_OMIT_LIST_LEN:
+		return c.dst.Kind() == reflect.Slice
+	case nbt.FLAG_SUPPORT_TYPE_ERASE:
+		return (c.dst.Kind() == reflect.Slice || c.dst.Kind() == reflect.Array) && c.dst.Type().Elem().Kind() == reflect.Interface
+	}
+	return false
 }
+func (c *PtrListConstructor) GetReusableElementPointer(_ nbt.HighLevelValueType, length int, mixed bool) (any, error) {
+	if mixed && !c.HasFlag(nbt.FLAG_SUPPORT_TYPE_ERASE) {
+		return nil, fmt.Errorf("%s cannot receive mixed list elements", c.dst.Type())
+	}
+	return c.begin(length)
+}
+func (c *PtrListConstructor) OnListFinish() error { return c.end() }
 
 type AnyListConstructor struct {
+	elementType func(nbt.HighLevelValueType, bool, bool) reflect.Type
 	PtrListConstructor
 	anyRV reflect.Value
 }
 
-func NewAnyListConstructor(rv reflect.Value, opt EncodeOption) ListConstructor {
+func NewAnyListConstructor(rv reflect.Value, signedByte bool) ListConstructor {
+	return NewMappedListConstructor(rv, func(tag nbt.HighLevelValueType, empty, mixed bool) reflect.Type {
+		return nativeListElement(tag, empty, mixed, signedByte)
+	})
+}
+
+// NewMappedListConstructor 用选定的 Go 元素类型构造动态列表。empty 表示已知为空，mixed 表示允许后续变型。
+func NewMappedListConstructor(rv reflect.Value, choose func(nbt.HighLevelValueType, bool, bool) reflect.Type) ListConstructor {
 	return &AnyListConstructor{
-		PtrListConstructor: PtrListConstructor{
-			postponeReciver: rv,
-			opt:             opt,
-		},
-		anyRV: rv,
+		PtrListConstructor: PtrListConstructor{sequenceTarget{dst: rv}},
+		anyRV:              rv, elementType: choose,
 	}
 }
 
@@ -310,190 +314,100 @@ func (c *AnyListConstructor) HasFlag(flag nbt.Flag) bool {
 }
 
 func (c *AnyListConstructor) GetReusableElementPointer(valueType nbt.HighLevelValueType, len int, elementTypeMayChange bool) (any, error) {
-	var listPtr any
-	if !elementTypeMayChange {
-		if valueType.IsTrivial() {
-			switch valueType {
-			case nbt.TrivialByte:
-				if c.opt.UseInt8Sequence {
-					listPtr = new([]int8)
-				} else {
-					listPtr = new([]uint8)
-				}
-			case nbt.TrivialShort:
-				listPtr = new([]int16)
-			case nbt.TrivialInt:
-				listPtr = new([]int32)
-			case nbt.TrivialLong:
-				listPtr = new([]int64)
-			case nbt.TrivialFloat:
-				listPtr = new([]float32)
-			case nbt.TrivialDouble:
-				listPtr = new([]float64)
-			case nbt.TrivialString:
-				listPtr = new([]string)
-			default:
-				panic(fmt.Errorf("%v is not trivial type", valueType))
-			}
-		} else if valueType.IsCompound() {
-			listPtr = new([]map[string]any)
-		} else if valueType.IsList() || valueType.IsArray() {
-			listPtr = new([]any)
-		} else {
-			listPtr = new([]any)
-		}
-	} else {
-		listPtr = new([]any)
+	return c.start(valueType, len, elementTypeMayChange, false)
+}
+
+func (c *AnyListConstructor) start(tag nbt.HighLevelValueType, length int, mixed, empty bool) (any, error) {
+	et := c.elementType(tag, empty, mixed)
+	c.dst = reflect.New(reflect.SliceOf(et)).Elem()
+	return c.PtrListConstructor.GetReusableElementPointer(tag, length, mixed)
+}
+
+// nativeListElement 为普通列表选 Go 元素类型。空列表须用静态类型保存列表头，内层数组以零长数组代表其标签。
+func nativeListElement(tag nbt.HighLevelValueType, empty, mixed, signedByte bool) reflect.Type {
+	if mixed {
+		return reflect.TypeFor[any]()
 	}
-	c.postponeReciver = reflect.ValueOf(listPtr).Elem()
-	return c.PtrListConstructor.GetReusableElementPointer(valueType, len, elementTypeMayChange)
+	switch tag {
+	case nbt.TrivialByte:
+		if signedByte {
+			return reflect.TypeFor[int8]()
+		}
+		return reflect.TypeFor[byte]()
+	case nbt.TrivialInt:
+		return reflect.TypeFor[int32]()
+	case nbt.TrivialLong:
+		return reflect.TypeFor[int64]()
+	case nbt.TrivialShort:
+		return reflect.TypeFor[int16]()
+	case nbt.TrivialFloat:
+		return reflect.TypeFor[float32]()
+	case nbt.TrivialDouble:
+		return reflect.TypeFor[float64]()
+	case nbt.TrivialString:
+		return reflect.TypeFor[string]()
+	case nbt.ComplexCompound:
+		return reflect.TypeFor[map[string]any]()
+	}
+	if empty {
+		switch tag {
+		case nbt.ComplexList:
+			return reflect.TypeFor[[]any]()
+		case nbt.ComplexByteArray:
+			if signedByte {
+				return reflect.TypeFor[[0]int8]()
+			}
+			return reflect.TypeFor[[0]byte]()
+		case nbt.ComplexIntArray:
+			return reflect.TypeFor[[0]int32]()
+		case nbt.ComplexLongArray:
+			return reflect.TypeFor[[0]int64]()
+		}
+	}
+	return reflect.TypeFor[any]()
 }
 
 func (c *AnyListConstructor) OnListFinish() error {
 	if err := c.PtrListConstructor.OnListFinish(); err != nil {
 		return err
 	}
-	c.anyRV.Set(c.postponeReciver)
+	c.anyRV.Set(c.dst)
 	return nil
 }
 
-type PtrArrayConstructor struct {
-	postponeReciver reflect.Value
-	opt             EncodeOption
-	append          func() error
-	finish          func() error
-}
+type PtrArrayConstructor struct{ sequenceTarget }
 
-func NewPtrArrayConstructor(rv reflect.Value, opt EncodeOption) ArrayConstructor {
-	return &PtrArrayConstructor{
-		postponeReciver: rv,
-		opt:             opt,
-	}
+func NewPtrArrayConstructor(rv reflect.Value) ArrayConstructor {
+	return &PtrArrayConstructor{sequenceTarget{dst: rv}}
 }
-
-func (c *PtrArrayConstructor) HasFlag(flag nbt.Flag) bool {
-	switch flag {
-	case nbt.FLAG_OMIT_ARRAY_LEN:
-		return c.postponeReciver.Type().Kind() == reflect.Slice // 这个实现支持动态扩容，所以不必准确报告 list 长度
-	default:
-		return false
-	}
+func (c *PtrArrayConstructor) HasFlag(f nbt.Flag) bool {
+	return f == nbt.FLAG_OMIT_ARRAY_LEN && c.dst.Kind() == reflect.Slice
 }
-
-func (c *PtrArrayConstructor) GetReusableElementPointer(valueType nbt.HighLevelValueType, len int) (any, error) {
-	rvT := c.postponeReciver.Type()
-	et := rvT.Elem()
-	tmpElemPtr := reflect.New(et)
-	elem := tmpElemPtr.Elem()
-	switch rvT.Kind() {
-	case reflect.Slice:
-		s := reflect.MakeSlice(rvT, 0, len)
-		c.append = func() error {
-			s = reflect.Append(s, elem)
-			return nil
-		}
-		c.finish = func() error {
-			c.postponeReciver.Set(s)
-			return nil
-		}
-	case reflect.Array:
-		c.postponeReciver.SetZero()
-		i := 0
-		c.append = func() error {
-			c.postponeReciver.Index(i).Set(elem)
-			i += 1
-			return nil
-		}
-		c.finish = func() error {
-			return nil
-		}
-	default:
-		return nil, fmt.Errorf("%v cannot receive list", rvT)
-	}
-
-	return tmpElemPtr.Interface(), nil
+func (c *PtrArrayConstructor) GetReusableElementPointer(_ nbt.HighLevelValueType, length int) (any, error) {
+	return c.begin(length)
 }
-
-func (c *PtrArrayConstructor) OnArrayFinish() error {
-	if err := c.append(); err != nil {
-		return err
-	}
-	return c.finish()
-}
-
-func (c *PtrArrayConstructor) OnNextElement() error {
-	return c.append()
-}
+func (c *PtrArrayConstructor) OnArrayFinish() error { return c.end() }
 
 type AnyArrayConstructor struct {
 	PtrArrayConstructor
-	anyRV   reflect.Value
-	isSlice bool
+	anyRV      reflect.Value
+	isSlice    bool
+	signedByte bool
 }
 
-func NewAnyArrayConstructor(rv reflect.Value, opt EncodeOption) ArrayConstructor {
-	return &AnyArrayConstructor{
-		PtrArrayConstructor: PtrArrayConstructor{
-			postponeReciver: rv,
-			opt:             opt,
-		},
-		anyRV:   rv,
-		isSlice: opt.ArrayAsSlice,
-	}
+func NewAnyArrayConstructor(rv reflect.Value, asSlice, signedByte bool) ArrayConstructor {
+	return &AnyArrayConstructor{anyRV: rv, isSlice: asSlice, signedByte: signedByte}
 }
-
-func (c *AnyArrayConstructor) GetReusableElementPointer(valueType nbt.HighLevelValueType, len int) (any, error) {
+func (c *AnyArrayConstructor) GetReusableElementPointer(tag nbt.HighLevelValueType, length int) (any, error) {
+	et := nativeListElement(tag, false, false, c.signedByte)
+	var t reflect.Type
 	if c.isSlice {
-		var listPtr any
-		switch valueType {
-		case nbt.TrivialByte:
-			if c.opt.UseInt8Sequence {
-
-				listPtr = new([]int8)
-			} else {
-				listPtr = new([]uint8)
-			}
-		case nbt.TrivialInt:
-			listPtr = new([]int32)
-		case nbt.TrivialLong:
-			listPtr = new([]int64)
-		default:
-			panic(fmt.Errorf("%v is not trivial type", valueType))
-		}
-		c.postponeReciver = reflect.ValueOf(listPtr).Elem()
-		return c.PtrArrayConstructor.GetReusableElementPointer(valueType, len)
+		t = reflect.SliceOf(et)
 	} else {
-		var elemType reflect.Type
-
-		switch valueType {
-		case nbt.TrivialByte:
-			if c.opt.UseInt8Sequence {
-				elemType = reflect.TypeOf(int8(0))
-			} else {
-				elemType = reflect.TypeOf(uint8(0))
-			}
-
-		case nbt.TrivialInt:
-			elemType = reflect.TypeOf(int32(0))
-
-		case nbt.TrivialLong:
-			elemType = reflect.TypeOf(int64(0))
-
-		default:
-			panic(fmt.Errorf("%v is not trivial type", valueType))
-		}
-
-		// runtime 构造 [len]T
-		arrType := reflect.ArrayOf(len, elemType)
-
-		// *[len]T
-		arrPtr := reflect.New(arrType)
-
-		// 保存为 array，而不是 slice
-		c.postponeReciver = arrPtr.Elem()
-
-		return c.PtrArrayConstructor.GetReusableElementPointer(valueType, len)
+		t = reflect.ArrayOf(length, et)
 	}
+	c.dst = reflect.New(t).Elem()
+	return c.begin(length)
 }
 
 func (c *AnyArrayConstructor) HasFlag(flag nbt.Flag) bool {
@@ -509,7 +423,7 @@ func (c *AnyArrayConstructor) OnArrayFinish() error {
 	if err := c.PtrArrayConstructor.OnArrayFinish(); err != nil {
 		return err
 	}
-	c.anyRV.Set(c.postponeReciver)
+	c.anyRV.Set(c.dst)
 	return nil
 }
 
@@ -521,13 +435,13 @@ func (c *PtrListConstructor) TypedEmptyList(valueType nbt.HighLevelValueType) er
 	return c.finish()
 }
 func (c *AnyListConstructor) TypedEmptyList(valueType nbt.HighLevelValueType) error {
-	if _, err := c.GetReusableElementPointer(valueType, 0, false); err != nil {
+	if _, err := c.start(valueType, 0, false, true); err != nil {
 		return err
 	}
 	if err := c.finish(); err != nil {
 		return err
 	}
-	c.anyRV.Set(c.postponeReciver)
+	c.anyRV.Set(c.dst)
 	return nil
 }
 func (c *PtrArrayConstructor) EmptyArray(valueType nbt.HighLevelValueType) error {
@@ -543,6 +457,6 @@ func (c *AnyArrayConstructor) EmptyArray(valueType nbt.HighLevelValueType) error
 	if err := c.finish(); err != nil {
 		return err
 	}
-	c.anyRV.Set(c.postponeReciver)
+	c.anyRV.Set(c.dst)
 	return nil
 }

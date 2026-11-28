@@ -21,65 +21,29 @@ func fastPathNumericSlice[T any, R nbt.EncoderHighLevel](
 	reciver R,
 	et nbt.HighLevelValueType,
 	write func(R, T) error,
-	array bool,
 ) error {
 	list := castSliceView[T](v)
-	n := len(list)
-	if n == 0 {
-		if array {
-			return reciver.BeginAndEndComplexEmptyArray(et)
-		}
+	if len(list) == 0 {
 		return reciver.BeginAndEndComplexEmptyTypedList(et)
 	}
-
-	if array {
-		if err := reciver.BeginComplexArray(et, n); err != nil {
-			return err
-		}
-	} else {
-		if err := reciver.BeginNonEmptyList(et, n, false); err != nil {
-			return err
-		}
+	if err := reciver.BeginNonEmptyList(et, len(list), false); err != nil {
+		return err
 	}
-
 	for i, x := range list {
 		if i != 0 {
-			if array {
-				if err := reciver.NextArrayElement(); err != nil {
-					return err
-				}
-			} else {
-				if err := reciver.NextListElement(et); err != nil {
-					return err
-				}
+			if err := reciver.NextListElement(et); err != nil {
+				return err
 			}
 		}
 		if err := write(reciver, x); err != nil {
 			return err
 		}
 	}
-	if array {
-		if err := reciver.EndComplexArray(); err != nil {
-			return err
-		}
-	} else {
-		if err := reciver.EndComplexList(); err != nil {
-			return err
-		}
-	}
-	return nil
+	return reciver.EndComplexList()
 }
 
-func HighLevelDecodeListToFastPath[R nbt.EncoderHighLevel](
-	orig any,
-	rv reflect.Value, kind reflect.Kind, reciver R,
-	opt DecodeOption,
-) (bool, error) {
-	pos := nbt.ValuePosList
-	if opt.SliceAsArray {
-		pos = nbt.ValuePosArray
-	}
-	if kind != reflect.Slice {
+func HighLevelDecodeListToFastPath[R nbt.EncoderHighLevel](rv reflect.Value, reciver R) (bool, error) {
+	if rv.Kind() != reflect.Slice {
 		return false, nil
 	}
 	elem := rv.Type().Elem()
@@ -94,71 +58,71 @@ func HighLevelDecodeListToFastPath[R nbt.EncoderHighLevel](
 		return true, fastPathNumericSlice[int8](
 			rv, reciver, nbt.TrivialByte,
 			func(r R, x int8) error {
-				return r.WriteInt8(x, pos)
-			}, opt.SliceAsArray)
+				return r.WriteInt8(x, nbt.ValuePosList)
+			})
 
 	case reflect.Uint8:
 		return true, fastPathNumericSlice[uint8](
 			rv, reciver, nbt.TrivialByte,
 			func(r R, x uint8) error {
-				return r.WriteInt8(int8(x), pos)
-			}, opt.SliceAsArray)
+				return r.WriteInt8(int8(x), nbt.ValuePosList)
+			})
 
 	case reflect.Int16:
 		return true, fastPathNumericSlice[int16](
 			rv, reciver, nbt.TrivialShort,
 			func(r R, x int16) error {
 				return r.WriteInt16(x, nbt.ValuePosList)
-			}, false)
+			})
 
 	case reflect.Uint16:
 		return true, fastPathNumericSlice[uint16](
 			rv, reciver, nbt.TrivialShort,
 			func(r R, x uint16) error {
 				return r.WriteInt16(int16(x), nbt.ValuePosList)
-			}, false)
+			})
 
 	case reflect.Int32:
 		return true, fastPathNumericSlice[int32](
 			rv, reciver, nbt.TrivialInt,
 			func(r R, x int32) error {
-				return r.WriteInt32(x, pos)
-			}, opt.SliceAsArray)
+				return r.WriteInt32(x, nbt.ValuePosList)
+			})
 
 	case reflect.Uint32:
 		return true, fastPathNumericSlice[uint32](
 			rv, reciver, nbt.TrivialInt,
 			func(r R, x uint32) error {
-				return r.WriteInt32(int32(x), pos)
-			}, opt.SliceAsArray)
+				return r.WriteInt32(int32(x), nbt.ValuePosList)
+			})
 
 	case reflect.Int64:
 		return true, fastPathNumericSlice[int64](
 			rv, reciver, nbt.TrivialLong,
 			func(r R, x int64) error {
-				return r.WriteInt64(x, pos)
-			}, opt.SliceAsArray)
+				return r.WriteInt64(x, nbt.ValuePosList)
+			})
 
 	case reflect.Uint64:
 		return true, fastPathNumericSlice[uint64](
 			rv, reciver, nbt.TrivialLong,
 			func(r R, x uint64) error {
-				return r.WriteInt64(int64(x), pos)
-			}, opt.SliceAsArray)
+				return r.WriteInt64(int64(x), nbt.ValuePosList)
+			})
 
 	case reflect.Float32:
 		return true, fastPathNumericSlice[float32](
 			rv, reciver, nbt.TrivialFloat,
 			func(r R, x float32) error {
 				return r.WriteFloat32(x, nbt.ValuePosList)
-			}, false)
+			})
 
 	case reflect.Float64:
 		return true, fastPathNumericSlice[float64](
 			rv, reciver, nbt.TrivialDouble,
 			func(r R, x float64) error {
 				return r.WriteFloat64(x, nbt.ValuePosList)
-			}, false)
+			})
 
 	case reflect.String:
 		list := castSliceView[string](rv)

@@ -173,6 +173,20 @@ func (t HighLevelValueType) IsArray() bool {
 	return t == ComplexByteArray || t == ComplexIntArray || t == ComplexLongArray
 }
 
+// ArrayElement 返回数值数组的元素类型，其他标签返回 Invalid。
+func (t HighLevelValueType) ArrayElement() HighLevelValueType {
+	switch t {
+	case ComplexByteArray:
+		return TrivialByte
+	case ComplexIntArray:
+		return TrivialInt
+	case ComplexLongArray:
+		return TrivialLong
+	default:
+		return Invalid
+	}
+}
+
 func (t HighLevelValueType) IsList() bool {
 	return t == ComplexList
 }

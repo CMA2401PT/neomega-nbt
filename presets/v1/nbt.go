@@ -11,6 +11,7 @@ import (
 	encoder_go_object "neomega-nbt/encoder-go-object"
 	encoder_nbt "neomega-nbt/encoder-nbt"
 	encoder_shim "neomega-nbt/encoder-shim"
+	seqtrans "neomega-nbt/go-seq-trans"
 	seq_io "neomega-nbt/seq-io"
 )
 
@@ -70,6 +71,9 @@ func newNBTEncoder[W seq_io.Writer](writer W, encoding Encoding) (nbt.Encoder, e
 
 // DecodeFromNBTBytes reads one NBT root into ptr. The root name is ignored.
 func DecodeFromNBTBytes(data []byte, ptr any, opt OptDecodeFromNBT) error {
+	if opt.Sequences == nil {
+		opt.Sequences = seqtrans.GopherTunnel{}
+	}
 	return decodeNBT(seq_io.NewByteReaderFromBytes(data), encoder_shim.NewEncoderShim(
 		encoder_go_object.NewGoObjEncoder(ptr, opt.EncodeOption),
 	), opt.Encoding)
@@ -85,6 +89,9 @@ func EncodeToNBTBytes(data any, opt OptEncodeToNBT) ([]byte, error) {
 
 // DecodeFromNBT reads one NBT root, leaving following data in reader.
 func DecodeFromNBT(reader io.Reader, ptr any, opt OptDecodeFromNBT) error {
+	if opt.Sequences == nil {
+		opt.Sequences = seqtrans.GopherTunnel{}
+	}
 	return decodeNBT(seq_io.NewOffsetReader(reader), encoder_shim.NewEncoderShim(
 		encoder_go_object.NewGoObjEncoder(ptr, opt.EncodeOption),
 	), opt.Encoding)
@@ -95,6 +102,9 @@ func EncodeToNBT(data any, writer io.Writer, opt OptEncodeToNBT) error {
 }
 
 func encodeToNBT[W seq_io.Writer](data any, writer W, opt OptEncodeToNBT) error {
+	if opt.Sequences == nil {
+		opt.Sequences = seqtrans.GopherTunnel{}
+	}
 	encoder, err := newNBTEncoder(writer, opt.Encoding)
 	if err != nil {
 		return err

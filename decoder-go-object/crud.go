@@ -6,7 +6,7 @@ import (
 	"reflect"
 )
 
-func ReflectKindToHighLevelValueType(kind reflect.Kind, vt func() reflect.Type, sliceAsArray bool, intAsInt64 bool) nbt.HighLevelValueType {
+func ReflectKindToHighLevelValueType(kind reflect.Kind, vt func() reflect.Type, intAsInt64 bool) nbt.HighLevelValueType {
 	switch kind {
 	case reflect.Int, reflect.Uint:
 		if intAsInt64 {
@@ -40,20 +40,7 @@ func ReflectKindToHighLevelValueType(kind reflect.Kind, vt func() reflect.Type, 
 			return nbt.Invalid
 		}
 	case reflect.Slice:
-		if !sliceAsArray {
-			return nbt.ComplexList
-		} else {
-			switch vt().Elem().Kind() {
-			case reflect.Int8, reflect.Uint8, reflect.Bool:
-				return nbt.ComplexByteArray
-			case reflect.Int32, reflect.Uint32:
-				return nbt.ComplexIntArray
-			case reflect.Int64, reflect.Uint64:
-				return nbt.ComplexLongArray
-			default:
-				return nbt.ComplexList
-			}
-		}
+		return nbt.ComplexList
 	case reflect.Struct, reflect.Map:
 		return nbt.ComplexCompound
 	default:

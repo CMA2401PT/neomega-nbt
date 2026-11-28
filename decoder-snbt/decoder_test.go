@@ -3,6 +3,7 @@ package decoder_snbt
 import (
 	"fmt"
 	encoder_go_object "neomega-nbt/encoder-go-object"
+	seqtrans "neomega-nbt/go-seq-trans"
 	"testing"
 )
 
@@ -10,7 +11,7 @@ func TestDecoderNumArray(t *testing.T) {
 	assertValue := func(src string, valueStr string) {
 		var reciver any
 		encoder := encoder_go_object.NewGoObjEncoder(&reciver, encoder_go_object.EncodeOption{
-			ArrayAsSlice: true,
+			Sequences: seqtrans.GopherTunnel{ArraysAsSlices: true},
 		})
 		_, err := DecodeSnbtTo([]uint8(src), encoder, DecodeOption{})
 		if err != nil {
@@ -29,7 +30,7 @@ func TestDecoderString(t *testing.T) {
 	assertValue := func(src string, valueStr string) {
 		var reciver any
 		encoder := encoder_go_object.NewGoObjEncoder(&reciver, encoder_go_object.EncodeOption{
-			ArrayAsSlice: true,
+			Sequences: seqtrans.GopherTunnel{ArraysAsSlices: true},
 		})
 		_, err := DecodeSnbtTo([]uint8(src), encoder, DecodeOption{})
 		if err != nil {
@@ -47,7 +48,7 @@ func TestDecoderStringOrNumber(t *testing.T) {
 	assertValue := func(src string, valueStr string) {
 		var reciver any
 		encoder := encoder_go_object.NewGoObjEncoder(&reciver, encoder_go_object.EncodeOption{
-			ArrayAsSlice: true,
+			Sequences: seqtrans.GopherTunnel{ArraysAsSlices: true},
 		})
 		_, err := DecodeSnbtTo([]uint8(src), encoder, DecodeOption{})
 		if err != nil {
@@ -67,7 +68,7 @@ func TestDecoderCompound(t *testing.T) {
 	assertValue := func(src string, valueStr string) {
 		var reciver any
 		encoder := encoder_go_object.NewGoObjEncoder(&reciver, encoder_go_object.EncodeOption{
-			ArrayAsSlice: true,
+			Sequences: seqtrans.GopherTunnel{ArraysAsSlices: true},
 		})
 		_, err := DecodeSnbtTo([]uint8(src), encoder, DecodeOption{})
 		if err != nil {
@@ -92,7 +93,7 @@ func TestDecoderList(t *testing.T) {
 	assertValue := func(src string, valueStr string) {
 		var reciver any
 		encoder := encoder_go_object.NewGoObjEncoder(&reciver, encoder_go_object.EncodeOption{
-			ArrayAsSlice: true,
+			Sequences: seqtrans.GopherTunnel{ArraysAsSlices: true},
 		})
 		_, err := DecodeSnbtTo([]uint8(src), encoder, DecodeOption{})
 		if err != nil {
@@ -112,7 +113,7 @@ func TestDecoder(t *testing.T) {
 	assertValue := func(src string, valueStr string) {
 		var reciver any
 		encoder := encoder_go_object.NewGoObjEncoder(&reciver, encoder_go_object.EncodeOption{
-			ArrayAsSlice: true,
+			Sequences: seqtrans.GopherTunnel{ArraysAsSlices: true},
 		})
 		_, err := DecodeSnbtTo([]uint8(src), encoder, DecodeOption{})
 		if err != nil {

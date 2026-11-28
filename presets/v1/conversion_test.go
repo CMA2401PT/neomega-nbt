@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"math"
+	seqtrans "neomega-nbt/go-seq-trans"
 	"reflect"
 	"strings"
 	"testing"
@@ -112,7 +113,7 @@ func TestEmptyAndTypedContainers(t *testing.T) {
 		}
 	}
 	var slice any
-	if err := nbt.DecodeFromSNBT("[I;1,2]", &slice, nbt.OptDecodeFromSNBT{ArrayAsSlice: true}); err != nil {
+	if err := nbt.DecodeFromSNBT("[I;1,2]", &slice, nbt.OptDecodeFromSNBT{Sequences: seqtrans.GopherTunnel{ArraysAsSlices: true}}); err != nil {
 		t.Fatal(err)
 	}
 	if !reflect.DeepEqual(slice, []int32{1, 2}) {
