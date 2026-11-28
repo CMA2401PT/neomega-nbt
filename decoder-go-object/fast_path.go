@@ -47,7 +47,7 @@ func HighLevelDecodeListToFastPath[R nbt.EncoderHighLevel](rv reflect.Value, rec
 		return false, nil
 	}
 	elem := rv.Type().Elem()
-	if elem.Implements(reflect.TypeOf((*DecoderOverride)(nil)).Elem()) {
+	if hasDecoderOverride(elem) {
 		return false, nil
 	}
 

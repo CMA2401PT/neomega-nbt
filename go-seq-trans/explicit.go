@@ -36,6 +36,13 @@ func (s Sequence) DecodeTo(_ nbt.ValuePos, dst nbt.EncoderHighLevel, child sourc
 	return source.WriteSequence(reflect.ValueOf(s.Values), s.Tag, s.DeclaredElement, dst, child)
 }
 
+// GetReciver 让 Sequence 字段直接接收本层，嵌套序列沿用显式表示。
+func (s *Sequence) GetReciver(tag nbt.HighLevelValueType) (target.ValueReciver, error) {
+	r, err := sequenceReceiver(reflect.ValueOf(s).Elem(), tag)
+	r.ChildSequences = Explicit{}
+	return r, err
+}
+
 type listBuilder struct {
 	dst  reflect.Value
 	node Sequence

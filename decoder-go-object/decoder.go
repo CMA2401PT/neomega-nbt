@@ -1,6 +1,7 @@
 package decoder_go_object
 
 import (
+	"fmt"
 	nbt "neomega-nbt"
 	"reflect"
 )
@@ -53,8 +54,22 @@ func HighLevelDecodeTo(
 
 func WrapGetDecoder(opt DecodeOption) GetDecoderFunc {
 	return func(orig any) (o DecoderOverride, err error) {
+		v := reflect.ValueOf(orig)
+		for v.Kind() == reflect.Pointer && !v.IsNil() && (v.Elem().Kind() == reflect.Pointer || v.Elem().Kind() == reflect.Interface) {
+			orig = v.Elem().Interface()
+			v = reflect.ValueOf(orig)
+		}
+		if v.Kind() == reflect.Pointer && v.IsNil() {
+			return nil, fmt.Errorf("nil NBT source %T", orig)
+		}
 		if override, ok := orig.(DecoderOverride); ok {
-			return override, err
+			return override, nil
+		}
+		// map 元素和按值传入的根没有地址，指针方法使用该值的可寻址副本。
+		if v.IsValid() && v.Kind() != reflect.Pointer && reflect.PointerTo(v.Type()).Implements(reflect.TypeFor[DecoderOverride]()) {
+			ptr := reflect.New(v.Type())
+			ptr.Elem().Set(v)
+			return ptr.Interface().(DecoderOverride), nil
 		}
 		return GetDefaultDecoder(orig, opt)
 	}

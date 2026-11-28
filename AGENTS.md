@@ -57,11 +57,13 @@
 
 ## 自定义容器为什么还需要构造器
 
+Go 业务类型可用 `DecoderOverride` 指定值的写出方式。读入时，字段实例通过 `GetReciver` 提供构造器，库继续将子值解码到构造器返回的目标。接收器可以使用调用方事先放入字段或列表元素的状态。普通缺失字段在解码后取零值。
+
 简单值可以一次交付，但 map、列表或业务容器通常要逐个填充。接收端因此通过 `ValueReciver` 提供 `CompoundConstructor`、`ListConstructor` 或 `ArrayConstructor`。构造器决定子值写到哪里，以及什么时候把暂存值放进容器。
 
 普通非空容器的约定是：
 
-1. Compound 通过 `GetTagPointer` 提供当前字段的目标。List 和 Array 通过 `GetReusableElementPointer` 提供可以重复使用的元素目标。
+1. Compound 通过 `GetTagPointer` 提供当前字段的目标，返回 `(nil, nil)` 时由库消费并跳过该字段。List 和 Array 通过 `GetReusableElementPointer` 提供可以重复使用的元素目标。
 2. 当下一个元素到来时，`OnNextElement` 提交前一个元素。接收端随后把下一个值写入目标。
 3. `OnCompoundFinish`、`OnListFinish` 或 `OnArrayFinish` 提交最后一个元素，并完成容器。
 

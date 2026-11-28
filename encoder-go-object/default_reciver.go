@@ -129,6 +129,7 @@ func (c *PtrMapCompoundConstructor) OnCompoundFinish() error {
 
 type PtrStructCompoundConstructor struct {
 	value        reflect.Value
+	previous     reflect.Value
 	taggedFields map[string]reflect.StructField
 	opt          EncodeOption
 }
@@ -141,7 +142,13 @@ func NewPtrStructCompoundConstructor(val reflect.Value, opt EncodeOption) Compou
 	}
 }
 func (c *PtrStructCompoundConstructor) OnResetCompound() error {
-	c.value.SetZero()
+	// 先保留原字段的实例配置。只把输入中出现的字段交给原接收器，缺失字段仍取零值。
+	c.previous = reflect.Value{}
+	if !c.value.IsZero() {
+		c.previous = reflect.New(c.value.Type()).Elem()
+		c.previous.Set(c.value)
+		c.value.SetZero()
+	}
 	return nil
 }
 func (c *PtrStructCompoundConstructor) GetTagPointer(
@@ -174,8 +181,7 @@ func (c *PtrStructCompoundConstructor) GetTagPointer(
 		f, found = c.taggedFields[tag]
 	}
 	if !found {
-		var omit any
-		return &omit, nil
+		return nil, nil
 	}
 	v := c.value
 	for _, index := range f.Index {
@@ -193,6 +199,11 @@ func (c *PtrStructCompoundConstructor) GetTagPointer(
 	if !v.CanSet() {
 		return nil, fmt.Errorf("field %s cannot be set", tag)
 	}
+	if c.previous.IsValid() {
+		if old, err := c.previous.FieldByIndexErr(f.Index); err == nil {
+			v.Set(old)
+		}
+	}
 	return v.Addr().Interface(), nil
 }
 
@@ -205,6 +216,7 @@ type sequenceTarget struct {
 	items   reflect.Value
 	element reflect.Value
 	index   int
+	indexed bool
 }
 
 func (s *sequenceTarget) begin(length int) (any, error) {
@@ -220,18 +232,50 @@ func (s *sequenceTarget) begin(length int) (any, error) {
 	default:
 		return nil, fmt.Errorf("%s cannot receive a sequence", s.dst.Type())
 	}
-	s.element = reflect.New(s.dst.Type().Elem()).Elem()
+	et := s.dst.Type().Elem()
+	s.indexed = needsElementSlot(et)
+	if s.indexed && (s.items.Kind() == reflect.Slice || s.items.Len() > 0) {
+		return s.nextTarget(), nil
+	}
+	s.element = reflect.New(et).Elem()
 	return s.element.Addr().Interface(), nil
 }
 
 func (s *sequenceTarget) OnNextElement() error {
-	if s.index < s.items.Len() {
-		s.items.Index(s.index).Set(s.element)
-	} else {
-		s.items = reflect.Append(s.items, s.element)
+	if !s.indexed {
+		if s.index < s.items.Len() {
+			s.items.Index(s.index).Set(s.element)
+		} else {
+			s.items = reflect.Append(s.items, s.element)
+		}
 	}
 	s.index++
 	return nil
+}
+
+// 这些元素可以自带接收器或嵌套接收器，必须把实际槽位交给构造器。
+func needsElementSlot(t reflect.Type) bool {
+	switch t.Kind() {
+	case reflect.Pointer, reflect.Struct, reflect.Slice, reflect.Array:
+		return true
+	default:
+		return reflect.PointerTo(t).Implements(reflect.TypeFor[EncoderOverride]())
+	}
+}
+
+// 普通标量返回 nil，允许复用接收器。自定义元素按下标取得各自的接收实例。
+func (s *sequenceTarget) nextTarget() any {
+	if !s.indexed {
+		return nil
+	}
+	if s.index == s.items.Len() {
+		s.items = reflect.Append(s.items, reflect.Zero(s.items.Type().Elem()))
+	}
+	slot := s.items.Index(s.index)
+	if s.dst.Kind() == reflect.Slice && s.index < s.dst.Len() {
+		slot.Set(s.dst.Index(s.index))
+	}
+	return slot.Addr().Interface()
 }
 
 func (s *sequenceTarget) finish() error {

@@ -18,6 +18,8 @@ type TrivialValReciver func(
 ) error
 
 type ValueReciver struct {
+	// ChildSequences 让显式容器类型为自己的子值选择表示。nil 时继承字段或 preset。
+	ChildSequences SequenceTranslator
 	// 若能接收一个朴素值，应该设置这个
 	// 若不能，则为 nil
 	TrivialValReciver
@@ -32,6 +34,7 @@ type ValueReciver struct {
 
 type CompoundConstructor interface {
 	OnResetCompound() error
+	// 返回字段的目标地址，返回 (nil, nil) 时，库消费并跳过整个字段值。
 	GetTagPointer(tag string, valueType nbt.HighLevelValueType) (any, error)
 	OnNextElement() error
 	OnCompoundFinish() error

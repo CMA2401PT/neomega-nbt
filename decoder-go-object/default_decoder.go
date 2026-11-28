@@ -95,16 +95,11 @@ func (d ListValueDecoder) DecodeTo(_ nbt.ValuePos, encoder nbt.EncoderHighLevel,
 // StaticValueType 推断空列表的元素声明，不为嵌套数组构造假数据。接口元素没有静态声明。
 func StaticValueType(t reflect.Type, opt DecodeOption) nbt.HighLevelValueType {
 	for t.Kind() == reflect.Pointer {
-		if t.Implements(reflect.TypeFor[DecoderOverride]()) {
-			return reflect.New(t.Elem()).Interface().(DecoderOverride).GetNBType()
-		}
 		t = t.Elem()
 	}
-	if t.Kind() == reflect.Interface {
+	// 接管值的标签由实例给出，空列表里没有可供询问的元素。
+	if t.Kind() == reflect.Interface || hasDecoderOverride(t) {
 		return nbt.Invalid
-	}
-	if t.Implements(reflect.TypeFor[DecoderOverride]()) {
-		return reflect.Zero(t).Interface().(DecoderOverride).GetNBType()
 	}
 	if (t.Kind() == reflect.Slice || t.Kind() == reflect.Array) && opt.Sequences != nil {
 		return opt.Sequences.SequenceType(t, SequenceChildren{opt})
@@ -145,14 +140,14 @@ func WriteSequence(values reflect.Value, tag, declared nbt.HighLevelValueType, d
 		return dst.BeginAndEndComplexEmptyTypedList(declared)
 	}
 	element := values.Type().Elem()
-	dynamic := element.Kind() == reflect.Interface || element.Implements(reflect.TypeFor[DecoderOverride]())
+	dynamic := element.Kind() == reflect.Interface || hasDecoderOverride(element)
 	mixed := !array && declared == nbt.Invalid && dynamic && dst.HasFlag(nbt.FLAG_SUPPORT_TYPE_ERASE)
 	pos := nbt.ValuePosList
 	if array {
 		pos = nbt.ValuePosArray
 	}
 	for i := range n {
-		d, err := child(values.Index(i).Interface())
+		d, err := child(valueSource(values.Index(i)))
 		if err != nil {
 			return err
 		}
@@ -200,7 +195,7 @@ func (d ArrayValueDecoder) GetNBType() nbt.HighLevelValueType {
 
 func (d ArrayValueDecoder) DecodeTo(_ nbt.ValuePos, encoder nbt.EncoderHighLevel, child GetDecoderFunc) error {
 	val := d.val
-	if val.Type().Elem().Kind() == reflect.Interface || val.Type().Elem().Implements(reflect.TypeFor[DecoderOverride]()) {
+	if hasDecoderOverride(val.Type().Elem()) || val.Type().Elem().Kind() == reflect.Interface {
 		return WriteSequence(val, d.arrayValueType, nbt.Invalid, encoder, child)
 	}
 	n := val.Len()
@@ -267,7 +262,7 @@ func (d StructValueDecoder) DecodeTo(_ nbt.ValuePos, encoder nbt.EncoderHighLeve
 		if rawTag == "-" {
 			continue
 		}
-		if fieldType.Anonymous {
+		if fieldType.Anonymous && !hasDecoderOverride(fieldType.Type) {
 			embedded := fieldValue
 			if embedded.Kind() == reflect.Pointer && embedded.Type().Elem().Kind() == reflect.Struct {
 				if embedded.IsNil() {
@@ -314,7 +309,7 @@ func (d StructValueDecoder) DecodeTo(_ nbt.ValuePos, encoder nbt.EncoderHighLeve
 				return err
 			}
 		}
-		decodedElem, err := getDecoder(fieldValue.Interface())
+		decodedElem, err := getDecoder(valueSource(fieldValue))
 		if err != nil {
 			return err
 		}
@@ -445,4 +440,15 @@ func (d MapValueDecoder) DecodeToSort(encoder nbt.EncoderHighLevel, getDecoder G
 		return err
 	}
 	return nil
+}
+
+// 可寻址的字段和切片元素直接使用实际地址，让写出规则能读取实例自身的配置。
+func valueSource(v reflect.Value) any {
+	if v.CanAddr() && v.Addr().Type().Implements(reflect.TypeFor[DecoderOverride]()) {
+		return v.Addr().Interface()
+	}
+	return v.Interface()
+}
+func hasDecoderOverride(t reflect.Type) bool {
+	return t.Implements(reflect.TypeFor[DecoderOverride]()) || reflect.PointerTo(t).Implements(reflect.TypeFor[DecoderOverride]())
 }

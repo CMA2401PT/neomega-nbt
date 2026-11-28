@@ -9,13 +9,14 @@ import (
 type Current struct {
 	PtrToData any
 	ValueReciver
-	aux Aux
+	aux       Aux
+	sequences SequenceTranslator
 }
 
 type Aux struct {
 	emptyCompound          bool
-	lastListElemType       nbt.HighLevelValueType
-	lastListValueReciver   ValueReciver
+	elementType            nbt.HighLevelValueType
+	listElementSlot        any
 	parentListConstructor  ListConstructor
 	parentArrayConstructor ArrayConstructor
 }
@@ -40,7 +41,7 @@ type GoObjEncoder struct {
 func NewGoObjEncoder(ptrToReciver any, opt EncodeOption) nbt.EncoderHighLevel {
 	return &GoObjEncoder{
 		Current: Current{
-			PtrToData: ptrToReciver,
+			PtrToData: ptrToReciver, sequences: opt.Sequences,
 		},
 		EncodeOption: opt,
 	}
@@ -50,34 +51,50 @@ func (e *GoObjEncoder) WriteRootTag(tag string, valueType nbt.HighLevelValueType
 	if e.TagName == "" {
 		e.TagName = "nbt"
 	}
-	reciver, err := ExpandReciver(e.Current.PtrToData, valueType, e.EncodeOption)
-	if err != nil {
-		return err
+	current, err := bindReceiver(e.Current.PtrToData, valueType, e.EncodeOption)
+	if err == nil {
+		e.Current = current
 	}
-	e.Current.ValueReciver = reciver
-	return nil
+	return err
 }
 
 func ExpandReciver(ptrToData any, valueType nbt.HighLevelValueType, opt EncodeOption) (ValueReciver, error) {
-	overrider, ok := ptrToData.(EncoderOverride)
-	if ok {
-		return overrider.GetReciver(valueType)
-	}
+	current, err := bindReceiver(ptrToData, valueType, opt)
+	return current.ValueReciver, err
+}
 
-	val := reflect.ValueOf(ptrToData)
-	elem := val.Elem()
-	if elem.Kind() == reflect.Pointer {
-		return ExpandReciver(elem.Interface(), valueType, opt)
+// bindReceiver 将字段地址解析到实际接收实例，普通事件和整段字节读取都交给这个实例。
+func bindReceiver(ptr any, tag nbt.HighLevelValueType, opt EncodeOption) (Current, error) {
+	for {
+		current := Current{PtrToData: ptr, sequences: opt.Sequences}
+		if receiver, ok := ptr.(EncoderOverride); ok {
+			r, err := receiver.GetReciver(tag)
+			current.ValueReciver = r
+			return current, err
+		}
+		v := reflect.ValueOf(ptr)
+		if v.Kind() != reflect.Pointer || v.IsNil() {
+			return Current{}, fmt.Errorf("expected a non-nil target pointer, got %T", ptr)
+		}
+		elem := v.Elem()
+		if elem.Kind() == reflect.Pointer {
+			if elem.IsNil() {
+				elem.Set(reflect.New(elem.Type().Elem()))
+			}
+			ptr = elem.Interface()
+			continue
+		}
+		var err error
+		switch {
+		case (tag.IsList() || tag.IsArray()) && opt.Sequences != nil:
+			current.ValueReciver, err = opt.Sequences.SequenceReceiver(elem, tag)
+		case elem.Kind() == reflect.Interface:
+			current.ValueReciver, err = ExpandAny(ptr, tag, elem, opt)
+		default:
+			current.ValueReciver, err = ExpandPointer(ptr, tag, elem, opt, v.UnsafePointer())
+		}
+		return current, err
 	}
-	if (valueType.IsArray() || valueType.IsList()) && opt.Sequences != nil {
-		return opt.Sequences.SequenceReceiver(elem, valueType)
-	}
-	if elem.Kind() == reflect.Interface {
-		// ptrToData=&any
-		return ExpandAny(ptrToData, valueType, elem, opt)
-	}
-	// ptrToData=&int8,&int16,...
-	return ExpandPointer(ptrToData, valueType, elem, opt, val.UnsafePointer())
 }
 
 func (e *GoObjEncoder) Pop() (err error) {
@@ -89,9 +106,30 @@ func (e *GoObjEncoder) Pop() (err error) {
 	return err
 }
 
+func (e *GoObjEncoder) childOptions() EncodeOption {
+	opt := e.EncodeOption
+	opt.Sequences = e.Current.sequences
+	if rule := e.Current.ChildSequences; rule != nil {
+		opt.Sequences = rule
+	}
+	return opt
+}
+
 func (e *GoObjEncoder) Push(ptrToData any, reciver ValueReciver) {
+	rule := e.childOptions().Sequences
 	e.Stack = append(e.Stack, e.Current)
-	e.Current = Current{PtrToData: ptrToData, ValueReciver: reciver}
+	e.Current = Current{PtrToData: ptrToData, ValueReciver: reciver, sequences: rule}
+}
+
+// pushTarget 进入子值时继承当前映射，子值自己实现了接收接口时由它处理。
+func (e *GoObjEncoder) pushTarget(ptr any, tag nbt.HighLevelValueType) error {
+	child, err := bindReceiver(ptr, tag, e.childOptions())
+	if err != nil {
+		return err
+	}
+	e.Stack = append(e.Stack, e.Current)
+	e.Current = child
+	return nil
 }
 
 func (e *GoObjEncoder) BeginComplexCompound() error {
@@ -116,12 +154,10 @@ func (e *GoObjEncoder) WriteCompoundTag(tag string, valueType nbt.HighLevelValue
 	if err != nil {
 		return err
 	}
-	reciver, err := ExpandReciver(ptr, valueType, e.EncodeOption)
-	if err != nil {
-		return err
+	if ptr == nil {
+		ptr = &discarded
 	}
-	e.Push(ptr, reciver)
-	return nil
+	return e.pushTarget(ptr, valueType)
 }
 
 func (e *GoObjEncoder) EndComplexCompound() error {
@@ -152,40 +188,37 @@ func (e *GoObjEncoder) BeginNonEmptyList(firstElementType nbt.HighLevelValueType
 	if err != nil {
 		return err
 	}
-	reciver, err := ExpandReciver(ptr, firstElementType, e.EncodeOption)
-	if err != nil {
+	if err := e.pushTarget(ptr, firstElementType); err != nil {
 		return err
 	}
-	e.Push(ptr, reciver)
-	e.Current.aux.lastListElemType = firstElementType
+	e.Current.aux.elementType = firstElementType
 	e.Current.aux.parentListConstructor = c
-	e.Current.aux.lastListValueReciver = e.Current.ValueReciver
+	e.Current.aux.listElementSlot = ptr
 	return nil
 }
 
 func (e *GoObjEncoder) NextListElement(valueType nbt.HighLevelValueType) error {
-	if e.Current.aux.lastListElemType == valueType {
-		if err := e.Current.aux.parentListConstructor.OnNextElement(); err != nil {
-			return err
-		}
-		e.Current.ValueReciver = e.Current.aux.lastListValueReciver
+	c := e.Current.aux.parentListConstructor
+	if err := c.OnNextElement(); err != nil {
+		return err
+	}
+	ptr := e.Current.aux.listElementSlot
+	var next any
+	if slots, ok := c.(interface{ nextTarget() any }); ok {
+		next = slots.nextTarget()
+	}
+	if next != nil {
+		ptr = next
+	} else if e.Current.aux.elementType == valueType {
 		return nil
 	}
-	ptr := e.Current.PtrToData
 	e.Pop()
-	if err := e.Current.ListConstructor.OnNextElement(); err != nil {
+	if err := e.pushTarget(ptr, valueType); err != nil {
 		return err
 	}
-
-	reciver, err := ExpandReciver(ptr, valueType, e.EncodeOption)
-	if err != nil {
-		return err
-	}
-	c := e.Current.ListConstructor
-	e.Push(ptr, reciver)
-	e.Current.aux.lastListElemType = valueType
+	e.Current.aux.elementType = valueType
 	e.Current.aux.parentListConstructor = c
-	e.Current.aux.lastListValueReciver = e.Current.ValueReciver
+	e.Current.aux.listElementSlot = ptr
 	return nil
 }
 
@@ -205,19 +238,30 @@ func (e *GoObjEncoder) BeginComplexArray(valueType nbt.HighLevelValueType, len i
 	if err != nil {
 		return err
 	}
-	reciver, err := ExpandReciver(ptr, valueType, e.EncodeOption)
-	if err != nil {
+	c := e.Current.ArrayConstructor
+	if err := e.pushTarget(ptr, valueType); err != nil {
 		return err
 	}
-	c := e.Current.ArrayConstructor
-	e.Push(ptr, reciver)
 	e.Current.aux.parentArrayConstructor = c
+	e.Current.aux.elementType = valueType
 	return nil
 }
 
 func (e *GoObjEncoder) NextArrayElement() error {
-	if err := e.Current.aux.parentArrayConstructor.OnNextElement(); err != nil {
+	c := e.Current.aux.parentArrayConstructor
+	if err := c.OnNextElement(); err != nil {
 		return err
+	}
+	if slots, ok := c.(interface{ nextTarget() any }); ok {
+		if ptr := slots.nextTarget(); ptr != nil {
+			tag := e.Current.aux.elementType
+			e.Pop()
+			if err := e.pushTarget(ptr, tag); err != nil {
+				return err
+			}
+			e.Current.aux.parentArrayConstructor = c
+			e.Current.aux.elementType = tag
+		}
 	}
 	return nil
 }

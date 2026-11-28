@@ -28,8 +28,9 @@ func (p GopherTunnel) SequenceType(t reflect.Type, _ source.SequenceChildren) nb
 	if t.Kind() == reflect.Slice && !p.NumericSlicesAsArrays {
 		return nbt.ComplexList
 	}
+	et := t.Elem()
 	// 原生规则按 Go 的静态元素类型区分三种数值数组。
-	switch t.Elem().Kind() {
+	switch et.Kind() {
 	case reflect.Int8, reflect.Uint8, reflect.Bool:
 		return nbt.ComplexByteArray
 	case reflect.Int32, reflect.Uint32:
@@ -37,7 +38,7 @@ func (p GopherTunnel) SequenceType(t reflect.Type, _ source.SequenceChildren) nb
 	case reflect.Int64, reflect.Uint64:
 		return nbt.ComplexLongArray
 	}
-	if t.Kind() == reflect.Slice {
+	if t.Kind() == reflect.Slice || et.Implements(reflect.TypeFor[source.DecoderOverride]()) || reflect.PointerTo(et).Implements(reflect.TypeFor[source.DecoderOverride]()) {
 		return nbt.ComplexList
 	}
 	return nbt.Invalid
@@ -68,7 +69,7 @@ func (GoMC) DecodeSequence(v reflect.Value, staticTag nbt.HighLevelValueType, ch
 		return nil, fmt.Errorf("expected Go sequence, got %s", v.Type())
 	}
 	elem := v.Type().Elem()
-	if v.Len() > 0 && (elem.Kind() == reflect.Interface || elem.Implements(reflect.TypeFor[source.DecoderOverride]())) {
+	if v.Len() > 0 && (elem.Kind() == reflect.Interface || elem.Implements(reflect.TypeFor[source.DecoderOverride]()) || reflect.PointerTo(elem).Implements(reflect.TypeFor[source.DecoderOverride]())) {
 		getChild := children.DecoderFor
 		first, err := getChild(v.Index(0).Interface())
 		if err != nil {

@@ -2,7 +2,8 @@ package v1_test
 
 import (
 	"bytes"
-
+	"errors"
+	"io"
 	"math"
 	"reflect"
 	"testing"
@@ -120,7 +121,7 @@ func TestSequenceProfiles(t *testing.T) {
 func TestExplicitNestedBinary(t *testing.T) {
 	wire := []byte{9, 0, 0, 9, 0, 0, 0, 3, 6, 0, 0, 0, 2, 0x80, 0, 0, 0, 0, 0, 0, 0, 0x7f, 0xf8, 0, 0, 0, 0, 0, 7, 11, 0, 0, 0, 0, 0, 0, 0, 0, 0}
 	var node seq.Sequence
-	if err := v1.DecodeFromNBT(bytes.NewReader(wire), &node, readOptions(seq.Explicit{}, v1.EncodingBigEndian)); err != nil {
+	if err := v1.DecodeFromNBT(bytes.NewReader(wire), &node, readOptions(seq.GopherTunnel{}, v1.EncodingBigEndian)); err != nil {
 		t.Fatal(err)
 	}
 	doubles := node.Values[0].(seq.Sequence)
@@ -130,6 +131,84 @@ func TestExplicitNestedBinary(t *testing.T) {
 	got, err := v1.EncodeToNBTBytes(node, writeOptions(seq.Explicit{}, v1.EncodingBigEndian))
 	if err != nil || !bytes.Equal(got, wire) {
 		t.Fatalf("得到 %x，期望 %x，错误 %v", got, wire, err)
+	}
+}
+
+// 输出和输入各自只实现所需方向。Blocks 在输入时用实际字段上预装的 writer 接收。
+type byteArray []byte
+
+func (*byteArray) GetNBType() nbt.HighLevelValueType { return nbt.ComplexByteArray }
+
+func (b *byteArray) DecodeTo(_ nbt.ValuePos, dst nbt.EncoderHighLevel, child source.GetDecoderFunc) error {
+	return source.WriteSequence(reflect.ValueOf(*b), b.GetNBType(), nbt.Invalid, dst, child)
+}
+
+type streamedBytes struct {
+	writer   io.Writer
+	fallback []byte
+}
+
+func (s *streamedBytes) GetReciver(tag nbt.HighLevelValueType) (target.ValueReciver, error) {
+	return target.ExpandReciver(&s.fallback, tag, target.EncodeOption{})
+}
+func (s *streamedBytes) ConsumeByteArray(length int, read func([]byte) error) (bool, error) {
+	if s.writer == nil {
+		return false, nil
+	}
+	var part [2]byte
+	for length > 0 {
+		b := part[:min(length, len(part))]
+		if err := read(b); err != nil {
+			return true, err
+		}
+		if _, err := s.writer.Write(b); err != nil {
+			return true, err
+		}
+		length -= len(b)
+	}
+	return true, nil
+}
+
+func TestSequenceFieldInstance(t *testing.T) {
+	type input struct {
+		Blocks  byteArray
+		Preview []byte
+	}
+	type output struct {
+		Blocks  *streamedBytes
+		Preview any
+		Missing string
+	}
+	raw, err := v1.EncodeToNBTBytes(input{byteArray{1, 2, 3}, []byte{4}}, v1.OptEncodeToNBT{Encoding: v1.EncodingBigEndian})
+	if err != nil {
+		t.Fatal(err)
+	}
+	text, err := v1.NBTToSNBT(raw, v1.EncodingBigEndian)
+	if err != nil || text != `{"Blocks": [B; 1, 2, 3], "Preview": [4b]}` {
+		t.Fatal(text, err)
+	}
+	var w bytes.Buffer
+	for _, dest := range []io.Writer{&w, nil} {
+		receiver := &streamedBytes{writer: dest}
+		out := output{Blocks: receiver, Missing: "旧值"}
+		if err := v1.DecodeFromNBTBytes(raw, &out, v1.OptDecodeFromNBT{Encoding: v1.EncodingBigEndian}); err != nil {
+			t.Fatal(err)
+		}
+		if out.Blocks != receiver || out.Missing != "" || !reflect.DeepEqual(out.Preview, []byte{4}) {
+			t.Fatalf("字段实例或普通字段错误 %#v", out)
+		}
+		got := receiver.fallback
+		if dest != nil {
+			got = w.Bytes()
+		}
+		if !bytes.Equal(got, []byte{1, 2, 3}) {
+			t.Fatal(got)
+		}
+	}
+	stop := errors.New("停止接收")
+	out := output{Blocks: &streamedBytes{writer: &failWriter{err: stop}}}
+	if err := v1.DecodeFromNBTBytes(raw, &out, v1.OptDecodeFromNBT{Encoding: v1.EncodingBigEndian}); !errors.Is(err, stop) {
+		t.Fatal(err)
 	}
 }
 
@@ -161,6 +240,16 @@ func TestFixedSequenceLength(t *testing.T) {
 	}
 }
 
+func TestSequencePointerElements(t *testing.T) {
+	var values []*int32
+	if err := v1.DecodeFromSNBT("[1,2]", &values, v1.OptDecodeFromSNBT{}); err != nil {
+		t.Fatal(err)
+	}
+	if len(values) != 2 || *values[0] != 1 || *values[1] != 2 || values[0] == values[1] {
+		t.Fatalf("指针元素被复用 %#v", values)
+	}
+}
+
 // SNBT 列表表示沿用本库的规则，选择数值数组优先的 Go 映射也能往返异型列表。
 func TestMixedSNBTSequenceProfiles(t *testing.T) {
 	for _, profile := range []bothDirections{seq.GopherTunnel{}, seq.GoMC{}, seq.Explicit{}} {
@@ -183,5 +272,80 @@ func TestTranslatorByteRepresentation(t *testing.T) {
 	opt := v1.OptDecodeFromSNBT{Sequences: seq.GopherTunnel{ArraysAsSlices: true, SignedBytes: true}}
 	if err := v1.DecodeFromSNBT("[B;-1]", &v, opt); err != nil || !reflect.DeepEqual(v, []int8{-1}) {
 		t.Fatal(v, err)
+	}
+}
+
+// 相同标签的两个子数组必须分别绑定到两个接收器，不能复用首元素选出的 writer。
+func TestPreconfiguredListElements(t *testing.T) {
+	input := []byteArray{{1, 2}, {3, 4}}
+	raw, err := v1.EncodeToNBTBytes(input, v1.OptEncodeToNBT{Encoding: v1.EncodingBigEndian})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var first, second bytes.Buffer
+	out := []*streamedBytes{{writer: &first}, {writer: &second}}
+	a, b := out[0], out[1]
+	if err := v1.DecodeFromNBTBytes(raw, &out, v1.OptDecodeFromNBT{Encoding: v1.EncodingBigEndian}); err != nil {
+		t.Fatal(err)
+	}
+	if out[0] != a || out[1] != b || !bytes.Equal(first.Bytes(), input[0]) || !bytes.Equal(second.Bytes(), input[1]) {
+		t.Fatal(out, first.Bytes(), second.Bytes())
+	}
+}
+
+// 嵌套字段保留配置，连续解码时普通字段按本次输入重置。
+func TestNestedSequenceReceiver(t *testing.T) {
+	type group struct {
+		Data    streamedBytes
+		Missing string
+	}
+	type record struct {
+		Nested *group
+		Absent int
+	}
+	var w bytes.Buffer
+	out := record{Nested: &group{Data: streamedBytes{writer: &w}, Missing: "旧值"}, Absent: 9}
+	raw, err := v1.EncodeToNBTBytes(v1.Compound{"Nested": v1.Compound{"Data": [2]byte{6, 7}}}, v1.OptEncodeToNBT{Encoding: v1.EncodingBigEndian})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := v1.DecodeFromNBTBytes(raw, &out, v1.OptDecodeFromNBT{Encoding: v1.EncodingBigEndian}); err != nil {
+		t.Fatal(err)
+	}
+	if out.Absent != 0 || out.Nested.Missing != "" || !bytes.Equal(w.Bytes(), []byte{6, 7}) {
+		t.Fatal(out, w.Bytes())
+	}
+}
+
+// 结构体自身可以是 NBT 序列。标签由实例决定，不能提前按 Go 的 Struct 映射为 Compound。
+type wireSequence struct {
+	tag     nbt.HighLevelValueType
+	numbers []int32
+}
+
+func (s *wireSequence) GetNBType() nbt.HighLevelValueType { return s.tag }
+
+func (s *wireSequence) DecodeTo(_ nbt.ValuePos, dst nbt.EncoderHighLevel, child source.GetDecoderFunc) error {
+	return source.WriteSequence(reflect.ValueOf(s.numbers), s.tag, nbt.Invalid, dst, child)
+}
+
+func TestInstanceDeterminesWireType(t *testing.T) {
+	a := wireSequence{tag: nbt.ComplexIntArray, numbers: []int32{2}}
+	b := wireSequence{tag: nbt.ComplexList, numbers: []int32{3}}
+	for _, tc := range []struct {
+		value any
+		want  string
+	}{
+		{&a, "[I; 2]"}, {map[string]wireSequence{"x": a}, `{"x": [I; 2]}`},
+		{[]wireSequence{a, b}, "[[I; 2], [3]]"},
+	} {
+		got, err := v1.EncodeToSNBT(tc.value, v1.OptEncodeToSNBT{})
+		if err != nil || got != tc.want {
+			t.Fatalf("得到 %s，期望 %s，错误 %v", got, tc.want, err)
+		}
+	}
+	wire, err := v1.EncodeToNBTBytes([]wireSequence{}, v1.OptEncodeToNBT{Encoding: v1.EncodingBigEndian})
+	if err != nil || !bytes.Equal(wire, []byte{9, 0, 0, 0, 0, 0, 0, 0}) {
+		t.Fatalf("空列表错误推断了实例标签 %x, %v", wire, err)
 	}
 }

@@ -111,6 +111,14 @@ SNBT 的 `[]` 也不记录空列表的元素类型。因此，有类型的空列
 go test ./presets/v1 -run Example_customValue -v
 ```
 
+读入 Go 时，字段指针实现 `GetReciver` 即可接管这个值。对于元素为 Compound 的列表，列表构造器只需返回一个普通结构体的指针。库按字段标签填好该结构体，在下一项到来或列表结束时通知构造器提交当前项。
+
+读入结构体时，库直接消费输入中的未知字段。自定义 Compound 的 `GetTagPointer` 返回 `(nil, nil)` 也会跳过整个字段；遇到截断或语法错误仍会返回错误。读入 map 时，每个键都有目标，键值会保存在 map 中。
+
+解码前可以把 writer 放入字段，也可以给列表中的各个元素预装不同的 writer。库把数据交给对应实例。输入中缺失的字段取 Go 零值。[流式字段和列表元素的测试](presets/v1/sequence_test.go)
+
+写出空的 Go 列表时，若元素实现了 `DecoderOverride`，就没有实例可供询问。此时写为没有元素声明的空列表。需要指定声明时，可使用 `seqtrans.Sequence{Tag: nbt.ComplexList, DeclaredElement: nbt.ComplexByteArray}` 等显式值。
+
 读取大型数组时，让字段指针实现 `EncoderOverride` 并返回自己的数组构造器。构造器可以重复使用一个元素目标，收到值就处理，完全不建立切片。`DecodeFromNBT` 的 reader 可以直接连接 gzip 解压器，因此解压与业务处理自然交替进行。
 
 ByteArray 的逐字节事件有额外调用成本。接收器还可实现根包的可选 `ByteArrayConsumer`：`ConsumeByteArray(length, read) (handled, err)`。它可以用固定大小的缓冲反复调用 `read`，每次读满该缓冲。返回 true 时必须恰好消费 length 字节，且自行完成数组；返回 false 时不能读数据或改变状态，库会继续走普通数组事件。这个优化仅用于二进制 ByteArray，不改变 IntArray、LongArray 或 SNBT 的原有路径。组合回归见 [stream_array_test.go](presets/v1/stream_array_test.go)。
