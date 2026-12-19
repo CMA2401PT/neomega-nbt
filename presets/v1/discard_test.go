@@ -14,8 +14,8 @@ import (
 // 已知字段只有一个标量。如果库试图为未知序列构造 Go 值，测试会收到这个错误。
 type rejectSequence struct{}
 
-func (rejectSequence) SequenceReceiver(reflect.Value, nbt.HighLevelValueType) (target.ValueReciver, error) {
-	return target.ValueReciver{}, errors.New("调用了未知字段的序列映射")
+func (rejectSequence) SequenceReceiver(reflect.Value, nbt.HighLevelValueType) (target.ValueReceiver, error) {
+	return target.ValueReceiver{}, errors.New("调用了未知字段的序列映射")
 }
 
 func TestSkipUnknownFields(t *testing.T) {

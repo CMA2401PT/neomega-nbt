@@ -19,14 +19,14 @@ func Encode(v any, operates func(*GoObjEncoder)) {
 
 type MyInt8Override int8
 
-func (i *MyInt8Override) GetReciver(valueType nbt.HighLevelValueType) (
-	vr ValueReciver,
+func (i *MyInt8Override) GetReceiver(valueType nbt.HighLevelValueType) (
+	vr ValueReceiver,
 	err error,
 ) {
 	if valueType != nbt.TrivialByte {
 		return vr, fmt.Errorf("can only accept int8")
 	}
-	vr.TrivialValReciver = func(v any, i64 int64) error {
+	vr.TrivialValReceiver = func(v any, i64 int64) error {
 		*i = MyInt8Override(int8(i64) + 10)
 		return nil
 	}
@@ -39,7 +39,7 @@ func (i MyInt8Override) String() string {
 
 type MyMapOverride map[string]MyInt8Override
 
-func (m *MyMapOverride) GetReciver(valueType nbt.HighLevelValueType) (vr ValueReciver, err error) {
+func (m *MyMapOverride) GetReceiver(valueType nbt.HighLevelValueType) (vr ValueReceiver, err error) {
 	vr.CompoundConstructor = &MyMapOverrideConstructor{ptr: m}
 	return
 }
@@ -78,7 +78,7 @@ func (c *MyMapOverrideConstructor) OnCompoundFinish() error {
 
 type MyMapToDefaultOverride map[string]any
 
-func (m *MyMapToDefaultOverride) GetReciver(valueType nbt.HighLevelValueType) (vr ValueReciver, err error) {
+func (m *MyMapToDefaultOverride) GetReceiver(valueType nbt.HighLevelValueType) (vr ValueReceiver, err error) {
 	vr.CompoundConstructor = &MyMapToDefaultOverrideConstructor{ptr: m}
 	return
 }
@@ -121,7 +121,7 @@ type MyStruct struct {
 
 type MyInt8ListOverride []MyInt8Override
 
-func (i *MyInt8ListOverride) GetReciver(valueType nbt.HighLevelValueType) (vr ValueReciver, err error) {
+func (i *MyInt8ListOverride) GetReceiver(valueType nbt.HighLevelValueType) (vr ValueReceiver, err error) {
 	// valueType==nbt.ComplexList
 	vr.ListConstructor = &MyInt8ListConstructor{data: i}
 	return
@@ -168,7 +168,7 @@ func (c *MyInt8ListConstructor) OnNextElement() error {
 
 type MyInt8ArrayOverride []MyInt8Override
 
-func (i *MyInt8ArrayOverride) GetReciver(valueType nbt.HighLevelValueType) (vr ValueReciver, err error) {
+func (i *MyInt8ArrayOverride) GetReceiver(valueType nbt.HighLevelValueType) (vr ValueReceiver, err error) {
 	vr.ArrayConstructor = &MyInt8ArrayConstructor{data: i}
 	return
 }

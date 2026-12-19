@@ -5,7 +5,7 @@ import "neomega-nbt/decoder-snbt/tokens"
 // abc"
 type StringD struct {
 	slash   bool
-	Reciver func(byte)
+	Receiver func(byte)
 }
 
 func (o *StringD) Feed(b byte) tokens.Status {
@@ -13,19 +13,19 @@ func (o *StringD) Feed(b byte) tokens.Status {
 		o.slash = false
 		switch b {
 		case 'b':
-			o.Reciver('\b')
+			o.Receiver('\b')
 		case 'f':
-			o.Reciver('\f')
+			o.Receiver('\f')
 		case 'n':
-			o.Reciver('\n')
+			o.Receiver('\n')
 		case 'r':
-			o.Reciver('\r')
+			o.Receiver('\r')
 		case 's':
-			o.Reciver(' ')
+			o.Receiver(' ')
 		case 't':
-			o.Reciver('\t')
+			o.Receiver('\t')
 		default:
-			o.Reciver(b)
+			o.Receiver(b)
 		}
 		return tokens.RET_FEED_MORE
 	}
@@ -36,7 +36,7 @@ func (o *StringD) Feed(b byte) tokens.Status {
 	if b == '"' {
 		return tokens.RET_TERM_OK
 	}
-	o.Reciver(b)
+	o.Receiver(b)
 	return tokens.RET_FEED_MORE
 }
 
@@ -47,7 +47,7 @@ func (o *StringD) AcceptZero() bool {
 // abc'
 type StringS struct {
 	slash   bool
-	Reciver func(byte)
+	Receiver func(byte)
 }
 
 func (o *StringS) Feed(b byte) tokens.Status {
@@ -55,19 +55,19 @@ func (o *StringS) Feed(b byte) tokens.Status {
 		o.slash = false
 		switch b {
 		case 'b':
-			o.Reciver('\b')
+			o.Receiver('\b')
 		case 'f':
-			o.Reciver('\f')
+			o.Receiver('\f')
 		case 'n':
-			o.Reciver('\n')
+			o.Receiver('\n')
 		case 'r':
-			o.Reciver('\r')
+			o.Receiver('\r')
 		case 's':
-			o.Reciver(' ')
+			o.Receiver(' ')
 		case 't':
-			o.Reciver('\t')
+			o.Receiver('\t')
 		default:
-			o.Reciver(b)
+			o.Receiver(b)
 		}
 		return tokens.RET_FEED_MORE
 	}
@@ -78,7 +78,7 @@ func (o *StringS) Feed(b byte) tokens.Status {
 	if b == '\'' {
 		return tokens.RET_TERM_OK
 	}
-	o.Reciver(b)
+	o.Receiver(b)
 	return tokens.RET_FEED_MORE
 }
 

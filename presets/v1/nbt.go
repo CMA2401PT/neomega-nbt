@@ -23,13 +23,6 @@ const (
 	EncodingNetworkLittleEndian
 )
 
-// Retain the original spellings for existing callers.
-const (
-	EncodingLittleEdian        = EncodingLittleEndian
-	EncodingBigEdian           = EncodingBigEndian
-	EncodingNetworkLittleEdian = EncodingNetworkLittleEndian
-)
-
 type OptDecodeFromNBT struct {
 	Encoding Encoding
 	encoder_go_object.EncodeOption
@@ -40,9 +33,6 @@ type OptEncodeToNBT struct {
 	decoder_go_object.DecodeOption
 }
 
-// OptDecodeToNBT is the original name of OptEncodeToNBT.
-type OptDecodeToNBT = OptEncodeToNBT
-
 func decodeNBT[R seq_io.Reader](reader R, encoder nbt.Encoder, encoding Encoding) error {
 	switch encoding {
 	case EncodingLittleEndian:
@@ -50,7 +40,7 @@ func decodeNBT[R seq_io.Reader](reader R, encoder nbt.Encoder, encoding Encoding
 	case EncodingBigEndian:
 		return decoder_nbt.Decode[R, decoder_nbt.BigEndian[R]](reader, encoder)
 	case EncodingNetworkLittleEndian:
-		return decoder_nbt.Decode[R, decoder_nbt.NetworklittleEndian[R]](reader, encoder)
+		return decoder_nbt.Decode[R, decoder_nbt.NetworkLittleEndian[R]](reader, encoder)
 	default:
 		return fmt.Errorf("unsupported NBT encoding: %d", encoding)
 	}

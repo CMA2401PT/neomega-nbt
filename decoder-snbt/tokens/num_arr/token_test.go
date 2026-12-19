@@ -16,7 +16,7 @@ func AssertArray[I ~int32 | ~int8 | ~int64 | ~uint32 | ~uint8 | ~uint64](
 ) {
 	data := []I{}
 	_, ok := tokens.MatchToken(src, &NumArray[I]{
-		Reciver: func(i I) error {
+		Receiver: func(i I) error {
 			data = append(data, i)
 			return nil
 		},
@@ -41,7 +41,7 @@ func AssertFail[I ~int32 | ~int8 | ~int64 | ~uint32 | ~uint8 | ~uint64](
 ) {
 	data := []I{}
 	rest, ok := tokens.MatchToken(src, &NumArray[I]{
-		Reciver: func(i I) error {
+		Receiver: func(i I) error {
 			data = append(data, i)
 			return nil
 		},

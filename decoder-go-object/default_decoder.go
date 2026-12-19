@@ -16,7 +16,7 @@ func GetDefaultDecoder(orig any, opt DecodeOption) (o DecoderOverride, err error
 		return opt.Sequences.DecodeSequence(val, tag, children)
 	}
 	if !valueType.IsValid() {
-		err = fmt.Errorf("unaccapt value %v to nbt value type", orig)
+		err = fmt.Errorf("unsupported Go value %v for NBT", orig)
 		return
 	}
 	if valueType.IsTrivial() {
@@ -34,7 +34,7 @@ func GetDefaultDecoder(orig any, opt DecodeOption) (o DecoderOverride, err error
 		}
 		return StructValueDecoder{val: val, opt: opt, root: true}, nil
 	}
-	return nil, fmt.Errorf("unaccapt value %v to nbt value type", orig)
+	return nil, fmt.Errorf("unsupported Go value %v for NBT", orig)
 }
 
 // 将一个 any 类型去除指针化，并获得 go 的反射值，类型和 nbt 类型
@@ -199,7 +199,7 @@ func (d ArrayValueDecoder) DecodeTo(_ nbt.ValuePos, encoder nbt.EncoderHighLevel
 		return WriteSequence(val, d.arrayValueType, nbt.Invalid, encoder, child)
 	}
 	n := val.Len()
-	et, write := GetArrayElementWritor(val, encoder)
+	et, write := getArrayElementWriter(val, encoder)
 	if et != d.arrayValueType.ArrayElement() {
 		return WriteSequence(val, d.arrayValueType, nbt.Invalid, encoder, child)
 	}

@@ -3,12 +3,12 @@ package string_token
 import "neomega-nbt/decoder-snbt/tokens"
 
 type UnwrapString struct {
-	Reciver func(byte)
+	Receiver func(byte)
 }
 
 func (o *UnwrapString) Feed(b byte) tokens.Status {
 	if AcceptUnwrapStringFeed(b) {
-		o.Reciver(b)
+		o.Receiver(b)
 		return tokens.RET_OK
 	} else {
 		return tokens.RET_TERM_FAIL

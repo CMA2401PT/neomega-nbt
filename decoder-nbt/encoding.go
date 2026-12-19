@@ -24,7 +24,7 @@ type BufferOverrunError struct {
 	Op string
 }
 
-// Error ...
+// Error 实现 error 接口。
 func (err BufferOverrunError) Error() string {
 	return fmt.Sprintf("nbt: unexpected buffer end during op: '%v'", err.Op)
 }
@@ -36,14 +36,12 @@ type InvalidVarintError struct {
 	N   int
 }
 
-// Error ...
 func (err InvalidVarintError) Error() string {
 	return fmt.Sprintf("nbt: varint did not terminate after %v bytes at offset %v", err.N, err.Off)
 }
 
 type LittleEndian[R seq_io.Reader] struct{}
 
-// Int16 ...
 func (LittleEndian[R]) Int16(r R) (int16, error) {
 	b, err := seq_io.ReadFixed(r, 2)
 	if err != nil {
@@ -52,7 +50,6 @@ func (LittleEndian[R]) Int16(r R) (int16, error) {
 	return int16(binary.LittleEndian.Uint16(b[:])), nil
 }
 
-// Int32 ...
 func (LittleEndian[R]) Int32(r R) (int32, error) {
 	b, err := seq_io.ReadFixed(r, 4)
 	if err != nil {
@@ -61,7 +58,6 @@ func (LittleEndian[R]) Int32(r R) (int32, error) {
 	return int32(binary.LittleEndian.Uint32(b[:])), nil
 }
 
-// Int64 ...
 func (LittleEndian[R]) Int64(r R) (int64, error) {
 	b, err := seq_io.ReadFixed(r, 8)
 	if err != nil {
@@ -70,7 +66,6 @@ func (LittleEndian[R]) Int64(r R) (int64, error) {
 	return int64(binary.LittleEndian.Uint64(b[:])), nil
 }
 
-// Float32 ...
 func (LittleEndian[R]) Float32(r R) (float32, error) {
 	b, err := seq_io.ReadFixed(r, 4)
 	if err != nil {
@@ -79,7 +74,6 @@ func (LittleEndian[R]) Float32(r R) (float32, error) {
 	return math.Float32frombits(binary.LittleEndian.Uint32(b[:])), nil
 }
 
-// Float64 ...
 func (LittleEndian[R]) Float64(r R) (float64, error) {
 	b, err := seq_io.ReadFixed(r, 8)
 	if err != nil {
@@ -88,7 +82,6 @@ func (LittleEndian[R]) Float64(r R) (float64, error) {
 	return math.Float64frombits(binary.LittleEndian.Uint64(b[:])), nil
 }
 
-// String ...
 func (e LittleEndian[R]) String(r R) (string, error) {
 	strLen, err := e.Int16(r)
 	if err != nil {
@@ -98,7 +91,7 @@ func (e LittleEndian[R]) String(r R) (string, error) {
 	if err := r.Read(b); err != nil {
 		return "", BufferOverrunError{Op: "String"}
 	}
-	return *(*string)(unsafe.Pointer(&b)), nil
+	return unsafe.String(unsafe.SliceData(b), len(b)), nil
 }
 
 type BigEndian[R seq_io.Reader] struct{}
@@ -148,7 +141,6 @@ func (BigEndian[R]) Float64(r R) (float64, error) {
 	return math.Float64frombits(binary.BigEndian.Uint64(b[:])), nil
 }
 
-// String ...
 func (e BigEndian[R]) String(r R) (string, error) {
 	strLen, err := e.Int16(r)
 	if err != nil {
@@ -158,13 +150,13 @@ func (e BigEndian[R]) String(r R) (string, error) {
 	if err := r.Read(b); err != nil {
 		return "", BufferOverrunError{Op: "String"}
 	}
-	return *(*string)(unsafe.Pointer(&b)), nil
+	return unsafe.String(unsafe.SliceData(b), len(b)), nil
 }
 
-type NetworklittleEndian[R seq_io.Reader] struct{ LittleEndian[R] }
+// NetworkLittleEndian 解码基岩版网络 NBT（Int/Long 与容器长度为 ZigZag 变长整数，字符串长度为无符号变长整数）。
+type NetworkLittleEndian[R seq_io.Reader] struct{ LittleEndian[R] }
 
-// Int32 ...
-func (NetworklittleEndian[R]) Int32(r R) (int32, error) {
+func (NetworkLittleEndian[R]) Int32(r R) (int32, error) {
 	var ux uint32
 	for i := uint(0); i < 35; i += 7 {
 		b, err := r.ReadByte()
@@ -183,8 +175,7 @@ func (NetworklittleEndian[R]) Int32(r R) (int32, error) {
 	return 0, InvalidVarintError{N: 5}
 }
 
-// Int64 ...
-func (NetworklittleEndian[R]) Int64(r R) (int64, error) {
+func (NetworkLittleEndian[R]) Int64(r R) (int64, error) {
 	var ux uint64
 	for i := uint(0); i < 70; i += 7 {
 		b, err := r.ReadByte()
@@ -203,8 +194,7 @@ func (NetworklittleEndian[R]) Int64(r R) (int64, error) {
 	return 0, InvalidVarintError{N: 10}
 }
 
-// String ...
-func (e NetworklittleEndian[R]) String(r R) (string, error) {
+func (e NetworkLittleEndian[R]) String(r R) (string, error) {
 	length, err := e.stringLength(r)
 	if err != nil {
 		return "", err
@@ -213,11 +203,11 @@ func (e NetworklittleEndian[R]) String(r R) (string, error) {
 	if err := r.Read(data); err != nil {
 		return "", BufferOverrunError{Op: "String"}
 	}
-	return *(*string)(unsafe.Pointer(&data)), nil
+	return unsafe.String(unsafe.SliceData(data), len(data)), nil
 }
 
 // stringLength reads the length of a string as a varuint32.
-func (NetworklittleEndian[R]) stringLength(r R) (uint32, error) {
+func (NetworkLittleEndian[R]) stringLength(r R) (uint32, error) {
 	var ux uint32
 	for i := uint(0); i < 35; i += 7 {
 		b, err := r.ReadByte()

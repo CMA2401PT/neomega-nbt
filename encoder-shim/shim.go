@@ -9,8 +9,8 @@ type EncodeState uint8
 
 type EncodeStateWithLen struct {
 	EncodeState
-	CoumpoundElementCount int
-	Aux                   uint32
+	compoundElementCount int
+	Aux                  uint32
 }
 
 type EncoderShim[HL nbt.EncoderHighLevel] struct {
@@ -62,7 +62,7 @@ func (fa *EncoderShim[HL]) Pop() error {
 	} else {
 		// next list element
 		elementStateType := fa.UnBoxListElementType()
-		if err := fa.HighLevelEncoder.NextListElement(UnmapToBasicValueType(elementStateType)); err != nil {
+		if err := fa.HighLevelEncoder.NextListElement(unmapToBasicValueType(elementStateType)); err != nil {
 			return err
 		}
 
@@ -86,7 +86,7 @@ func (fa *EncoderShim[HL]) Expect() string {
 	if fa.Done() {
 		return "done"
 	}
-	return StateExpectCommon(fa.EncodeState, fa.UnBoxListElementType(), fa.Aux)
+	return stateExpectCommon(fa.EncodeState, fa.UnBoxListElementType(), fa.Aux)
 }
 
 func (fa *EncoderShim[HL]) UnexpectError() error {
@@ -103,7 +103,7 @@ func (fa *EncoderShim[HL]) UnBoxListElementType() EncodeState {
 func (fa *EncoderShim[HL]) WriteType(tagType nbt.TagType) error {
 	if fa.EncodeState == EncodeStateList {
 		// is list (list element type)
-		boxedState := BoxListElementTagType(tagType)
+		boxedState := boxListElementTagType(tagType)
 		if boxedState == EncodeStateList {
 			return fmt.Errorf("%v is not a valid tag type for list element", tagType)
 		}
@@ -111,19 +111,19 @@ func (fa *EncoderShim[HL]) WriteType(tagType nbt.TagType) error {
 		return nil
 	}
 	if fa.EncodeState == EncodeStateCompound {
-		if fa.CoumpoundElementCount != 0 {
+		if fa.compoundElementCount != 0 {
 			if err := fa.HighLevelEncoder.NextCompoundElement(); err != nil {
 				return err
 			}
 		}
-		fa.CoumpoundElementCount += 1
+		fa.compoundElementCount += 1
 		fa.Push()
 	}
 	if fa.EncodeState != EncodeStateBegin {
 		return fa.UnexpectError()
 	}
 	fa.EncodeState = EncodeStateTag
-	fa.Aux = StashTagType(tagType)
+	fa.Aux = stashTagType(tagType)
 	if fa.Aux == 0 {
 		return fmt.Errorf("not valid tag type: %v", tagType)
 	}
@@ -144,12 +144,12 @@ func (fa *EncoderShim[HL]) WriteTag(tag string) error {
 		// array, postpone until length is told
 	}
 	if fa.IsRoot() {
-		if err := fa.HighLevelEncoder.WriteRootTag(tag, UnmapToBasicValueType(fa.EncodeState)); err != nil {
+		if err := fa.HighLevelEncoder.WriteRootTag(tag, unmapToBasicValueType(fa.EncodeState)); err != nil {
 			return err
 		}
 	} else {
 
-		if err := fa.HighLevelEncoder.WriteCompoundTag(tag, UnmapToBasicValueType(fa.EncodeState)); err != nil {
+		if err := fa.HighLevelEncoder.WriteCompoundTag(tag, unmapToBasicValueType(fa.EncodeState)); err != nil {
 			return err
 		}
 	}
@@ -185,12 +185,12 @@ func (fa *EncoderShim[HL]) WriteLen(len uint32) error {
 		fa.Aux = len
 		elementStateType := fa.UnBoxListElementType()
 		if len == 0 {
-			if err := fa.HighLevelEncoder.BeginAndEndComplexEmptyTypedList(UnmapToBasicValueType(elementStateType)); err != nil {
+			if err := fa.HighLevelEncoder.BeginAndEndComplexEmptyTypedList(unmapToBasicValueType(elementStateType)); err != nil {
 				return err
 			}
 			return fa.Pop()
 		}
-		if err := fa.HighLevelEncoder.BeginNonEmptyList(UnmapToBasicValueType(elementStateType), int(len), false); err != nil {
+		if err := fa.HighLevelEncoder.BeginNonEmptyList(unmapToBasicValueType(elementStateType), int(len), false); err != nil {
 			return err
 		}
 		fa.Push()

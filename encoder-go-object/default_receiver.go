@@ -8,9 +8,9 @@ import (
 	"unsafe"
 )
 
-func ExpandPointer(ptrToData any, valueType nbt.HighLevelValueType, val reflect.Value, opt EncodeOption, ptr unsafe.Pointer) (vr ValueReciver, err error) {
+func ExpandPointer(ptrToData any, valueType nbt.HighLevelValueType, val reflect.Value, opt EncodeOption, ptr unsafe.Pointer) (vr ValueReceiver, err error) {
 	if valueType.IsTrivial() {
-		vr.TrivialValReciver, err = GetTrivialReciver(ptrToData, valueType, val, ptr)
+		vr.TrivialValReceiver, err = GetTrivialReceiver(ptrToData, valueType, val, ptr)
 		return
 	}
 	switch valueType {
@@ -34,9 +34,9 @@ func ExpandPointer(ptrToData any, valueType nbt.HighLevelValueType, val reflect.
 	return vr, fmt.Errorf("cannot encode %v to %T", valueType, ptrToData)
 }
 
-func ExpandAny(ptrToData any, valueType nbt.HighLevelValueType, val reflect.Value, opt EncodeOption) (vr ValueReciver, err error) {
+func ExpandAny(ptrToData any, valueType nbt.HighLevelValueType, val reflect.Value, opt EncodeOption) (vr ValueReceiver, err error) {
 	if valueType.IsTrivial() {
-		vr.TrivialValReciver = func(v any, i64 int64) error {
+		vr.TrivialValReceiver = func(v any, i64 int64) error {
 			val.Set(reflect.ValueOf(v))
 			return nil
 		}

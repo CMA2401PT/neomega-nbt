@@ -24,7 +24,7 @@ func DecodeCompound(
 		out = out[:0]
 		var ok bool
 		snbt, ok = tokens.MatchToken(snbt, &string_token.AnyString{
-			Reciver: func(b byte) {
+			Receiver: func(b byte) {
 				out = append(out, b)
 			},
 		})

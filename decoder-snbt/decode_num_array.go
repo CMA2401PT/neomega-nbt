@@ -66,7 +66,7 @@ func DecodeNumArray(snbt []byte, encoder nbt.EncoderHighLevel, elemType nbt.High
 // Token matching reports only success/failure; preserve receiver errors separately.
 func parseNumArray[I int8 | int32 | int64](snbt []byte, receive func(I) error) ([]byte, error) {
 	var receiverErr error
-	rest, ok := tokens.MatchToken(snbt, &num_arr.NumArray[I]{Reciver: func(v I) error {
+	rest, ok := tokens.MatchToken(snbt, &num_arr.NumArray[I]{Receiver: func(v I) error {
 		receiverErr = receive(v)
 		return receiverErr
 	}})

@@ -16,33 +16,33 @@ func castSliceView[T any](v reflect.Value) []T {
 	ptr := unsafe.Pointer(v.Pointer()) // &a[0]
 	return unsafe.Slice((*T)(ptr), v.Len())
 }
-func fastPathNumericSlice[T any, R nbt.EncoderHighLevel](
+func writeTypedSliceFastPath[T any, R nbt.EncoderHighLevel](
 	v reflect.Value,
-	reciver R,
+	receiver R,
 	et nbt.HighLevelValueType,
 	write func(R, T) error,
 ) error {
 	list := castSliceView[T](v)
 	if len(list) == 0 {
-		return reciver.BeginAndEndComplexEmptyTypedList(et)
+		return receiver.BeginAndEndComplexEmptyTypedList(et)
 	}
-	if err := reciver.BeginNonEmptyList(et, len(list), false); err != nil {
+	if err := receiver.BeginNonEmptyList(et, len(list), false); err != nil {
 		return err
 	}
 	for i, x := range list {
 		if i != 0 {
-			if err := reciver.NextListElement(et); err != nil {
+			if err := receiver.NextListElement(et); err != nil {
 				return err
 			}
 		}
-		if err := write(reciver, x); err != nil {
+		if err := write(receiver, x); err != nil {
 			return err
 		}
 	}
-	return reciver.EndComplexList()
+	return receiver.EndComplexList()
 }
 
-func HighLevelDecodeListToFastPath[R nbt.EncoderHighLevel](rv reflect.Value, reciver R) (bool, error) {
+func HighLevelDecodeListToFastPath[R nbt.EncoderHighLevel](rv reflect.Value, receiver R) (bool, error) {
 	if rv.Kind() != reflect.Slice {
 		return false, nil
 	}
@@ -55,94 +55,37 @@ func HighLevelDecodeListToFastPath[R nbt.EncoderHighLevel](rv reflect.Value, rec
 	default:
 		return false, nil
 	case reflect.Int8:
-		return true, fastPathNumericSlice[int8](
-			rv, reciver, nbt.TrivialByte,
-			func(r R, x int8) error {
-				return r.WriteInt8(x, nbt.ValuePosList)
-			})
-
+		return true, writeTypedSliceFastPath(rv, receiver, nbt.TrivialByte,
+			func(r R, x int8) error { return r.WriteInt8(x, nbt.ValuePosList) })
 	case reflect.Uint8:
-		return true, fastPathNumericSlice[uint8](
-			rv, reciver, nbt.TrivialByte,
-			func(r R, x uint8) error {
-				return r.WriteInt8(int8(x), nbt.ValuePosList)
-			})
-
+		return true, writeTypedSliceFastPath(rv, receiver, nbt.TrivialByte,
+			func(r R, x uint8) error { return r.WriteInt8(int8(x), nbt.ValuePosList) })
 	case reflect.Int16:
-		return true, fastPathNumericSlice[int16](
-			rv, reciver, nbt.TrivialShort,
-			func(r R, x int16) error {
-				return r.WriteInt16(x, nbt.ValuePosList)
-			})
-
+		return true, writeTypedSliceFastPath(rv, receiver, nbt.TrivialShort,
+			func(r R, x int16) error { return r.WriteInt16(x, nbt.ValuePosList) })
 	case reflect.Uint16:
-		return true, fastPathNumericSlice[uint16](
-			rv, reciver, nbt.TrivialShort,
-			func(r R, x uint16) error {
-				return r.WriteInt16(int16(x), nbt.ValuePosList)
-			})
-
+		return true, writeTypedSliceFastPath(rv, receiver, nbt.TrivialShort,
+			func(r R, x uint16) error { return r.WriteInt16(int16(x), nbt.ValuePosList) })
 	case reflect.Int32:
-		return true, fastPathNumericSlice[int32](
-			rv, reciver, nbt.TrivialInt,
-			func(r R, x int32) error {
-				return r.WriteInt32(x, nbt.ValuePosList)
-			})
-
+		return true, writeTypedSliceFastPath(rv, receiver, nbt.TrivialInt,
+			func(r R, x int32) error { return r.WriteInt32(x, nbt.ValuePosList) })
 	case reflect.Uint32:
-		return true, fastPathNumericSlice[uint32](
-			rv, reciver, nbt.TrivialInt,
-			func(r R, x uint32) error {
-				return r.WriteInt32(int32(x), nbt.ValuePosList)
-			})
-
+		return true, writeTypedSliceFastPath(rv, receiver, nbt.TrivialInt,
+			func(r R, x uint32) error { return r.WriteInt32(int32(x), nbt.ValuePosList) })
 	case reflect.Int64:
-		return true, fastPathNumericSlice[int64](
-			rv, reciver, nbt.TrivialLong,
-			func(r R, x int64) error {
-				return r.WriteInt64(x, nbt.ValuePosList)
-			})
-
+		return true, writeTypedSliceFastPath(rv, receiver, nbt.TrivialLong,
+			func(r R, x int64) error { return r.WriteInt64(x, nbt.ValuePosList) })
 	case reflect.Uint64:
-		return true, fastPathNumericSlice[uint64](
-			rv, reciver, nbt.TrivialLong,
-			func(r R, x uint64) error {
-				return r.WriteInt64(int64(x), nbt.ValuePosList)
-			})
-
+		return true, writeTypedSliceFastPath(rv, receiver, nbt.TrivialLong,
+			func(r R, x uint64) error { return r.WriteInt64(int64(x), nbt.ValuePosList) })
 	case reflect.Float32:
-		return true, fastPathNumericSlice[float32](
-			rv, reciver, nbt.TrivialFloat,
-			func(r R, x float32) error {
-				return r.WriteFloat32(x, nbt.ValuePosList)
-			})
-
+		return true, writeTypedSliceFastPath(rv, receiver, nbt.TrivialFloat,
+			func(r R, x float32) error { return r.WriteFloat32(x, nbt.ValuePosList) })
 	case reflect.Float64:
-		return true, fastPathNumericSlice[float64](
-			rv, reciver, nbt.TrivialDouble,
-			func(r R, x float64) error {
-				return r.WriteFloat64(x, nbt.ValuePosList)
-			})
-
+		return true, writeTypedSliceFastPath(rv, receiver, nbt.TrivialDouble,
+			func(r R, x float64) error { return r.WriteFloat64(x, nbt.ValuePosList) })
 	case reflect.String:
-		list := castSliceView[string](rv)
-		n := len(list)
-		if n == 0 {
-			return true, reciver.BeginAndEndComplexEmptyTypedList(nbt.TrivialString)
-		}
-		if err := reciver.BeginNonEmptyList(nbt.TrivialString, n, false); err != nil {
-			return true, err
-		}
-		for i, s := range list {
-			if i != 0 {
-				if err := reciver.NextListElement(nbt.TrivialString); err != nil {
-					return true, err
-				}
-			}
-			if err := reciver.WriteString(s, nbt.ValuePosList); err != nil {
-				return true, err
-			}
-		}
-		return true, reciver.EndComplexList()
+		return true, writeTypedSliceFastPath(rv, receiver, nbt.TrivialString,
+			func(r R, x string) error { return r.WriteString(x, nbt.ValuePosList) })
 	}
 }

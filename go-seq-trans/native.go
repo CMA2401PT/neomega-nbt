@@ -107,15 +107,15 @@ func goMCContainer(element nbt.HighLevelValueType) nbt.HighLevelValueType {
 	}
 }
 
-func (p GopherTunnel) SequenceReceiver(v reflect.Value, tag nbt.HighLevelValueType) (target.ValueReciver, error) {
+func (p GopherTunnel) SequenceReceiver(v reflect.Value, tag nbt.HighLevelValueType) (target.ValueReceiver, error) {
 	return nativeReceiver(v, tag, false, p.ArraysAsSlices, p.SignedBytes)
 }
-func (p GoMC) SequenceReceiver(v reflect.Value, tag nbt.HighLevelValueType) (target.ValueReciver, error) {
+func (p GoMC) SequenceReceiver(v reflect.Value, tag nbt.HighLevelValueType) (target.ValueReceiver, error) {
 	return nativeReceiver(v, tag, true, true, p.SignedBytes)
 }
 
-func nativeReceiver(v reflect.Value, tag nbt.HighLevelValueType, goMC, arraysAsSlices, signedBytes bool) (target.ValueReciver, error) {
-	var r target.ValueReciver
+func nativeReceiver(v reflect.Value, tag nbt.HighLevelValueType, goMC, arraysAsSlices, signedBytes bool) (target.ValueReceiver, error) {
+	var r target.ValueReceiver
 	switch v.Kind() {
 	case reflect.Interface:
 		if v.Type().NumMethod() != 0 {

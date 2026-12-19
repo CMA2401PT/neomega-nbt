@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-func TestEncoderLittleEdian(t *testing.T) {
+func TestEncoderLittleEndian(t *testing.T) {
 	enc, getter := NewEncoderToBytes[LittleEndian[*seq_io.SliceGrowWriter]](nil)
 	enc.WriteType(nbt.TagInt32)
 	enc.WriteTag("12")

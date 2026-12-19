@@ -13,7 +13,7 @@ type NumArray[I ~int32 | ~int8 | ~int64 | ~uint32 | ~uint8 | ~uint64] struct {
 	// 0x10 (16) false
 	// 1,2 << 5 rue, 1,2,3 <<5 alse
 	currD   I
-	Reciver func(I) error // 存储解析后的数字
+	Receiver func(I) error // 存储解析后的数字
 }
 
 func (f *NumArray[I]) Feed(b byte) tokens.Status {
@@ -30,11 +30,11 @@ func (f *NumArray[I]) Feed(b byte) tokens.Status {
 		if f.state&0x1 != 0 {
 			// has a val
 			if f.state&0x4 == 0 {
-				if err := f.Reciver(f.currD); err != nil {
+				if err := f.Receiver(f.currD); err != nil {
 					return tokens.RET_TERM_FAIL
 				}
 			} else {
-				if err := f.Reciver(-f.currD); err != nil {
+				if err := f.Receiver(-f.currD); err != nil {
 					return tokens.RET_TERM_FAIL
 				}
 			}
@@ -117,11 +117,11 @@ func (f *NumArray[I]) Feed(b byte) tokens.Status {
 		}
 		// handle value
 		if f.state&0x4 == 0 {
-			if err := f.Reciver(f.currD); err != nil {
+			if err := f.Receiver(f.currD); err != nil {
 				return tokens.RET_TERM_FAIL
 			}
 		} else {
-			if err := f.Reciver(-f.currD); err != nil {
+			if err := f.Receiver(-f.currD); err != nil {
 				return tokens.RET_TERM_FAIL
 			}
 		}
@@ -139,7 +139,7 @@ func (o NumArray[I]) AcceptZero() bool {
 }
 
 func (o *NumArray[I]) Reset() {
-	o.Reciver = nil
+	o.Receiver = nil
 	o.state = 0
 	o.currD = 0
 }

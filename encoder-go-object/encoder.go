@@ -8,7 +8,7 @@ import (
 
 type Current struct {
 	PtrToData any
-	ValueReciver
+	ValueReceiver
 	aux       Aux
 	sequences SequenceTranslator
 }
@@ -23,7 +23,7 @@ type Aux struct {
 
 // SequenceTranslator 选择当前目标的列表或数组构造器。
 type SequenceTranslator interface {
-	SequenceReceiver(target reflect.Value, tag nbt.HighLevelValueType) (ValueReciver, error)
+	SequenceReceiver(target reflect.Value, tag nbt.HighLevelValueType) (ValueReceiver, error)
 }
 
 type EncodeOption struct {
@@ -38,10 +38,10 @@ type GoObjEncoder struct {
 	EncodeOption
 }
 
-func NewGoObjEncoder(ptrToReciver any, opt EncodeOption) nbt.EncoderHighLevel {
+func NewGoObjEncoder(ptrToReceiver any, opt EncodeOption) nbt.EncoderHighLevel {
 	return &GoObjEncoder{
 		Current: Current{
-			PtrToData: ptrToReciver, sequences: opt.Sequences,
+			PtrToData: ptrToReceiver, sequences: opt.Sequences,
 		},
 		EncodeOption: opt,
 	}
@@ -58,9 +58,9 @@ func (e *GoObjEncoder) WriteRootTag(tag string, valueType nbt.HighLevelValueType
 	return err
 }
 
-func ExpandReciver(ptrToData any, valueType nbt.HighLevelValueType, opt EncodeOption) (ValueReciver, error) {
+func ExpandReceiver(ptrToData any, valueType nbt.HighLevelValueType, opt EncodeOption) (ValueReceiver, error) {
 	current, err := bindReceiver(ptrToData, valueType, opt)
-	return current.ValueReciver, err
+	return current.ValueReceiver, err
 }
 
 // bindReceiver 将字段地址解析到实际接收实例，普通事件和整段字节读取都交给这个实例。
@@ -68,8 +68,8 @@ func bindReceiver(ptr any, tag nbt.HighLevelValueType, opt EncodeOption) (Curren
 	for {
 		current := Current{PtrToData: ptr, sequences: opt.Sequences}
 		if receiver, ok := ptr.(EncoderOverride); ok {
-			r, err := receiver.GetReciver(tag)
-			current.ValueReciver = r
+			r, err := receiver.GetReceiver(tag)
+			current.ValueReceiver = r
 			return current, err
 		}
 		v := reflect.ValueOf(ptr)
@@ -87,11 +87,11 @@ func bindReceiver(ptr any, tag nbt.HighLevelValueType, opt EncodeOption) (Curren
 		var err error
 		switch {
 		case (tag.IsList() || tag.IsArray()) && opt.Sequences != nil:
-			current.ValueReciver, err = opt.Sequences.SequenceReceiver(elem, tag)
+			current.ValueReceiver, err = opt.Sequences.SequenceReceiver(elem, tag)
 		case elem.Kind() == reflect.Interface:
-			current.ValueReciver, err = ExpandAny(ptr, tag, elem, opt)
+			current.ValueReceiver, err = ExpandAny(ptr, tag, elem, opt)
 		default:
-			current.ValueReciver, err = ExpandPointer(ptr, tag, elem, opt, v.UnsafePointer())
+			current.ValueReceiver, err = ExpandPointer(ptr, tag, elem, opt, v.UnsafePointer())
 		}
 		return current, err
 	}
@@ -115,10 +115,10 @@ func (e *GoObjEncoder) childOptions() EncodeOption {
 	return opt
 }
 
-func (e *GoObjEncoder) Push(ptrToData any, reciver ValueReciver) {
+func (e *GoObjEncoder) Push(ptrToData any, receiver ValueReceiver) {
 	rule := e.childOptions().Sequences
 	e.Stack = append(e.Stack, e.Current)
-	e.Current = Current{PtrToData: ptrToData, ValueReciver: reciver, sequences: rule}
+	e.Current = Current{PtrToData: ptrToData, ValueReceiver: receiver, sequences: rule}
 }
 
 // pushTarget 进入子值时继承当前映射，子值自己实现了接收接口时由它处理。

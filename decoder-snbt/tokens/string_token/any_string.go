@@ -6,7 +6,7 @@ import (
 
 type AnyString struct {
 	state   byte //0 -> unknown 1-> stringD 2-> stringS 3-> unwrap 5-> stringD+slash 6-> stringS+slash
-	Reciver func(byte)
+	Receiver func(byte)
 }
 
 func (o *AnyString) Feed(b byte) tokens.Status {
@@ -23,7 +23,7 @@ func (o *AnyString) Feed(b byte) tokens.Status {
 		default:
 			if AcceptUnwrapStringFeed(b) {
 				o.state = 3
-				o.Reciver(b)
+				o.Receiver(b)
 				return tokens.RET_OK
 			}
 			return tokens.RET_TERM_FAIL
@@ -37,25 +37,25 @@ func (o *AnyString) Feed(b byte) tokens.Status {
 		if b == '"' {
 			return tokens.RET_TERM_OK
 		}
-		o.Reciver(b)
+		o.Receiver(b)
 		return tokens.RET_FEED_MORE
 	case 5:
 		o.state = 1
 		switch b {
 		case 'b':
-			o.Reciver('\b')
+			o.Receiver('\b')
 		case 'f':
-			o.Reciver('\f')
+			o.Receiver('\f')
 		case 'n':
-			o.Reciver('\n')
+			o.Receiver('\n')
 		case 'r':
-			o.Reciver('\r')
+			o.Receiver('\r')
 		case 's':
-			o.Reciver(' ')
+			o.Receiver(' ')
 		case 't':
-			o.Reciver('\t')
+			o.Receiver('\t')
 		default:
-			o.Reciver(b)
+			o.Receiver(b)
 		}
 		return tokens.RET_FEED_MORE
 	case 2:
@@ -67,30 +67,30 @@ func (o *AnyString) Feed(b byte) tokens.Status {
 		if b == '\'' {
 			return tokens.RET_TERM_OK
 		}
-		o.Reciver(b)
+		o.Receiver(b)
 		return tokens.RET_FEED_MORE
 	case 6:
 		o.state = 2
 		switch b {
 		case 'b':
-			o.Reciver('\b')
+			o.Receiver('\b')
 		case 'f':
-			o.Reciver('\f')
+			o.Receiver('\f')
 		case 'n':
-			o.Reciver('\n')
+			o.Receiver('\n')
 		case 'r':
-			o.Reciver('\r')
+			o.Receiver('\r')
 		case 's':
-			o.Reciver(' ')
+			o.Receiver(' ')
 		case 't':
-			o.Reciver('\t')
+			o.Receiver('\t')
 		default:
-			o.Reciver(b)
+			o.Receiver(b)
 		}
 		return tokens.RET_FEED_MORE
 	case 3:
 		if AcceptUnwrapStringFeed(b) {
-			o.Reciver(b)
+			o.Receiver(b)
 			return tokens.RET_OK
 		} else {
 			return tokens.RET_TERM_FAIL

@@ -25,7 +25,7 @@ const (
 	EncodeStateListTypeForList = 64
 )
 
-func ListElementTypeName(s EncodeState) string {
+func listElementTypeName(s EncodeState) string {
 	switch s {
 	case EncodeStateValueInt8:
 		return "int8/uint8 value"
@@ -56,8 +56,8 @@ func ListElementTypeName(s EncodeState) string {
 	}
 }
 
-func StateExpectCommon(EncodeState, listElementType EncodeState, aux uint32) string {
-	switch EncodeState {
+func stateExpectCommon(encodeState, listElementType EncodeState, aux uint32) string {
+	switch encodeState {
 	case EncodeStateBegin:
 		return "data type"
 	case EncodeStateCompound:
@@ -83,37 +83,33 @@ func StateExpectCommon(EncodeState, listElementType EncodeState, aux uint32) str
 	case EncodeStateByteArray:
 		if aux == 0 {
 			return "length(int32) of byte array"
-		} else {
-			return fmt.Sprintf("uint8/int8 value for byte array(%v elements remaining)", aux)
 		}
+		return fmt.Sprintf("uint8/int8 value for byte array(%v elements remaining)", aux)
 	case EncodeStateIntArray:
 		if aux == 0 {
 			return "length(int32) of int array"
-		} else {
-			return fmt.Sprintf("uint32/int32 value for int array(%v elements remaining)", aux)
 		}
+		return fmt.Sprintf("uint32/int32 value for int array(%v elements remaining)", aux)
 	case EncodeStateLongArray:
 		if aux == 0 {
-			return "length(int64) of int array"
-		} else {
-			return fmt.Sprintf("uint64/int64 for long array(%v elements remaining)", aux)
+			return "length(int32) of long array"
 		}
+		return fmt.Sprintf("uint64/int64 for long array(%v elements remaining)", aux)
 	default:
-		if EncodeState == EncodeStateList {
+		if encodeState == EncodeStateList {
 			return "type for list or empty mark"
 		}
-		if EncodeState&EncodeStateList == EncodeStateList {
+		if encodeState&EncodeStateList == EncodeStateList {
 			if aux == 0 {
-				return "length(int64) of list"
-			} else {
-				return fmt.Sprintf("%v for long array(%v elements remaining)", ListElementTypeName(listElementType), aux)
+				return "length(int32) of list"
 			}
+			return fmt.Sprintf("%v for list(%v elements remaining)", listElementTypeName(listElementType), aux)
 		}
 	}
 	return "unknown"
 }
 
-func BoxListElementTagType(tagType nbt.TagType) EncodeState {
+func boxListElementTagType(tagType nbt.TagType) EncodeState {
 	switch tagType {
 	case nbt.TagInt8:
 		return EncodeStateList | EncodeStateValueInt8
@@ -144,7 +140,7 @@ func BoxListElementTagType(tagType nbt.TagType) EncodeState {
 	}
 }
 
-func StashTagType(tagType nbt.TagType) uint32 {
+func stashTagType(tagType nbt.TagType) uint32 {
 	switch tagType {
 	case nbt.TagByte:
 		return uint32(EncodeStateValueInt8)
@@ -175,31 +171,31 @@ func StashTagType(tagType nbt.TagType) uint32 {
 	}
 }
 
-func UnmapToBasicValueType(tagType EncodeState) nbt.HighLevelValueType {
+func unmapToBasicValueType(tagType EncodeState) nbt.HighLevelValueType {
 	switch tagType {
-	case (EncodeStateValueInt8):
+	case EncodeStateValueInt8:
 		return nbt.TrivialByte
-	case (EncodeStateValueInt16):
+	case EncodeStateValueInt16:
 		return nbt.TrivialShort
-	case (EncodeStateValueInt32):
+	case EncodeStateValueInt32:
 		return nbt.TrivialInt
-	case (EncodeStateValueInt64):
+	case EncodeStateValueInt64:
 		return nbt.TrivialLong
-	case (EncodeStateValueFloat32):
+	case EncodeStateValueFloat32:
 		return nbt.TrivialFloat
-	case (EncodeStateValueFloat64):
+	case EncodeStateValueFloat64:
 		return nbt.TrivialDouble
-	case (EncodeStateByteArray):
+	case EncodeStateByteArray:
 		return nbt.ComplexByteArray
-	case (EncodeStateValueString):
+	case EncodeStateValueString:
 		return nbt.TrivialString
-	case (EncodeStateList):
+	case EncodeStateList:
 		return nbt.ComplexList
-	case (EncodeStateCompound):
+	case EncodeStateCompound:
 		return nbt.ComplexCompound
-	case (EncodeStateIntArray):
+	case EncodeStateIntArray:
 		return nbt.ComplexIntArray
-	case (EncodeStateLongArray):
+	case EncodeStateLongArray:
 		return nbt.ComplexLongArray
 	default:
 		return 0

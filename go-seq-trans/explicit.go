@@ -19,7 +19,7 @@ type Sequence struct {
 // Explicit 把动态目标中的每个序列读成 Sequence。已有具体类型的字段继续按其目标接收。
 type Explicit struct{ GopherTunnel }
 
-func (p Explicit) SequenceReceiver(v reflect.Value, tag nbt.HighLevelValueType) (target.ValueReciver, error) {
+func (p Explicit) SequenceReceiver(v reflect.Value, tag nbt.HighLevelValueType) (target.ValueReceiver, error) {
 	if (v.Kind() == reflect.Interface && v.Type().NumMethod() == 0) || v.Type() == reflect.TypeFor[Sequence]() {
 		return sequenceReceiver(v, tag)
 	}
@@ -36,8 +36,8 @@ func (s Sequence) DecodeTo(_ nbt.ValuePos, dst nbt.EncoderHighLevel, child sourc
 	return source.WriteSequence(reflect.ValueOf(s.Values), s.Tag, s.DeclaredElement, dst, child)
 }
 
-// GetReciver 让 Sequence 字段直接接收本层，嵌套序列沿用显式表示。
-func (s *Sequence) GetReciver(tag nbt.HighLevelValueType) (target.ValueReciver, error) {
+// GetReceiver 让 Sequence 字段直接接收本层，嵌套序列沿用显式表示。
+func (s *Sequence) GetReceiver(tag nbt.HighLevelValueType) (target.ValueReceiver, error) {
 	r, err := sequenceReceiver(reflect.ValueOf(s).Elem(), tag)
 	r.ChildSequences = Explicit{}
 	return r, err
@@ -49,15 +49,15 @@ type listBuilder struct {
 	elem any
 }
 
-func sequenceReceiver(v reflect.Value, tag nbt.HighLevelValueType) (target.ValueReciver, error) {
+func sequenceReceiver(v reflect.Value, tag nbt.HighLevelValueType) (target.ValueReceiver, error) {
 	b := &listBuilder{dst: v, node: Sequence{Tag: tag}}
 	if tag.IsList() {
-		return target.ValueReciver{ListConstructor: b}, nil
+		return target.ValueReceiver{ListConstructor: b}, nil
 	}
 	if tag.IsArray() {
-		return target.ValueReciver{ArrayConstructor: arrayBuilder{b}}, nil
+		return target.ValueReceiver{ArrayConstructor: arrayBuilder{b}}, nil
 	}
-	return target.ValueReciver{}, fmt.Errorf("Sequence cannot receive %s", tag)
+	return target.ValueReceiver{}, fmt.Errorf("Sequence cannot receive %s", tag)
 }
 
 // 构造器可由父列表反复使用，每个开始事件都建立独立的子序列。

@@ -7,9 +7,9 @@ type discardValue struct{}
 
 var discarded discardValue
 
-func (d *discardValue) GetReciver(nbt.HighLevelValueType) (ValueReciver, error) {
-	return ValueReciver{
-		TrivialValReciver:   func(any, int64) error { return nil },
+func (d *discardValue) GetReceiver(nbt.HighLevelValueType) (ValueReceiver, error) {
+	return ValueReceiver{
+		TrivialValReceiver:   func(any, int64) error { return nil },
 		CompoundConstructor: d,
 		ListConstructor:     discardList{},
 		ArrayConstructor:    discardArray{},

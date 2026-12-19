@@ -64,13 +64,13 @@ func (d Distance) DecodeTo(pos nbt.ValuePos, encoder nbt.EncoderHighLevel, _ dec
 	return encoder.WriteInt32(int32(d*milliblocksPerBlock), pos)
 }
 
-// GetReciver 为目标指针提供接收方法；沿用公共接口的 Reciver 拼写。
-func (d *Distance) GetReciver(valueType nbt.HighLevelValueType) (encoder_go.ValueReciver, error) {
+// GetReceiver 为目标指针提供自定义接收方法。
+func (d *Distance) GetReceiver(valueType nbt.HighLevelValueType) (encoder_go.ValueReceiver, error) {
 	if valueType != nbt.TrivialInt {
-		return encoder_go.ValueReciver{}, fmt.Errorf("距离要求 Int，实际为 %v", valueType)
+		return encoder_go.ValueReceiver{}, fmt.Errorf("距离要求 Int，实际为 %v", valueType)
 	}
 	// 整数由回调的第二个参数以 int64 交付，再换回格数。
-	return encoder_go.ValueReciver{TrivialValReciver: func(_ any, value int64) error {
+	return encoder_go.ValueReceiver{TrivialValReceiver: func(_ any, value int64) error {
 		*d = Distance(value) / milliblocksPerBlock
 		return nil
 	}}, nil

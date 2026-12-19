@@ -45,7 +45,7 @@ func DecodeNumOrString(
 	}
 	// 直接调用本入口时也可以传入带引号的字符串。
 	var out []byte
-	rest, ok := tokens.MatchToken(snbt, &string_token.AnyString{Reciver: func(b byte) { out = append(out, b) }})
+	rest, ok := tokens.MatchToken(snbt, &string_token.AnyString{Receiver: func(b byte) { out = append(out, b) }})
 	if !ok {
 		return rest, fmt.Errorf("not a valid string or number: %v", string(rest))
 	}
@@ -90,6 +90,6 @@ func startsQuotedString(rest []byte) bool {
 	if len(rest) == 0 || (rest[0] != '"' && rest[0] != '\'') {
 		return false
 	}
-	_, ok := tokens.MatchToken(rest, &string_token.AnyString{Reciver: func(byte) {}})
+	_, ok := tokens.MatchToken(rest, &string_token.AnyString{Receiver: func(byte) {}})
 	return ok
 }

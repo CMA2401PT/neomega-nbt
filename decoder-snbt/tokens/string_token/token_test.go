@@ -19,7 +19,7 @@ func TestString(t *testing.T) {
 	assertFailUnwrap := func() {
 		var ok bool
 		seq, ok = tokens.MatchToken(seq, &UnwrapString{
-			Reciver: func(b byte) {
+			Receiver: func(b byte) {
 
 			},
 		})
@@ -31,7 +31,7 @@ func TestString(t *testing.T) {
 		var out []uint8
 		var ok bool
 		seq, ok = tokens.MatchToken(seq, &UnwrapString{
-			Reciver: func(b byte) {
+			Receiver: func(b byte) {
 				out = append(out, b)
 			},
 		})
@@ -47,7 +47,7 @@ func TestString(t *testing.T) {
 	assertFailD := func() {
 		var ok bool
 		seq, ok = tokens.MatchToken(seq, &StringD{
-			Reciver: func(b byte) {
+			Receiver: func(b byte) {
 
 			},
 		})
@@ -59,7 +59,7 @@ func TestString(t *testing.T) {
 		var out []uint8
 		var ok bool
 		seq, ok = tokens.MatchToken(seq, &StringD{
-			Reciver: func(b byte) {
+			Receiver: func(b byte) {
 				out = append(out, b)
 			},
 		})
@@ -74,7 +74,7 @@ func TestString(t *testing.T) {
 	assertFailS := func() {
 		var ok bool
 		seq, ok = tokens.MatchToken(seq, &StringS{
-			Reciver: func(b byte) {
+			Receiver: func(b byte) {
 
 			},
 		})
@@ -86,7 +86,7 @@ func TestString(t *testing.T) {
 		var out []uint8
 		var ok bool
 		seq, ok = tokens.MatchToken(seq, &StringS{
-			Reciver: func(b byte) {
+			Receiver: func(b byte) {
 				out = append(out, b)
 			},
 		})
@@ -102,7 +102,7 @@ func TestString(t *testing.T) {
 		var out []uint8
 		var ok bool
 		seq, ok = tokens.MatchToken(seq, &AnyString{
-			Reciver: func(b byte) {
+			Receiver: func(b byte) {
 				out = append(out, b)
 			},
 		})
@@ -118,7 +118,7 @@ func TestString(t *testing.T) {
 		var ok bool
 		var out []uint8
 		seq, ok = tokens.MatchToken(seq, &AnyString{
-			Reciver: func(b byte) {
+			Receiver: func(b byte) {
 				out = append(out, b)
 			},
 		})

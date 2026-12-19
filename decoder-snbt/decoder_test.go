@@ -9,16 +9,16 @@ import (
 
 func TestDecoderNumArray(t *testing.T) {
 	assertValue := func(src string, valueStr string) {
-		var reciver any
-		encoder := encoder_go_object.NewGoObjEncoder(&reciver, encoder_go_object.EncodeOption{
+		var receiver any
+		encoder := encoder_go_object.NewGoObjEncoder(&receiver, encoder_go_object.EncodeOption{
 			Sequences: seqtrans.GopherTunnel{ArraysAsSlices: true},
 		})
 		_, err := DecodeSnbtTo([]uint8(src), encoder, DecodeOption{})
 		if err != nil {
 			t.Fatalf("when decoding %v, get error: %v", src, err)
 		}
-		if fmt.Sprintf("%T%v", reciver, reciver) != valueStr {
-			t.Fatalf("when decoding %v, expect: %v, get: %v", src, valueStr, fmt.Sprintf("%T%v", reciver, reciver))
+		if fmt.Sprintf("%T%v", receiver, receiver) != valueStr {
+			t.Fatalf("when decoding %v, expect: %v, get: %v", src, valueStr, fmt.Sprintf("%T%v", receiver, receiver))
 		}
 	}
 	assertValue("[I;  12,  -34i,567l, 89b,]", "[]int32[12 -34 567 89]")
@@ -28,16 +28,16 @@ func TestDecoderNumArray(t *testing.T) {
 
 func TestDecoderString(t *testing.T) {
 	assertValue := func(src string, valueStr string) {
-		var reciver any
-		encoder := encoder_go_object.NewGoObjEncoder(&reciver, encoder_go_object.EncodeOption{
+		var receiver any
+		encoder := encoder_go_object.NewGoObjEncoder(&receiver, encoder_go_object.EncodeOption{
 			Sequences: seqtrans.GopherTunnel{ArraysAsSlices: true},
 		})
 		_, err := DecodeSnbtTo([]uint8(src), encoder, DecodeOption{})
 		if err != nil {
 			t.Fatalf("when decoding %v, get error: %v", src, err)
 		}
-		if fmt.Sprintf("%T:%v", reciver, reciver) != valueStr {
-			t.Fatalf("when decoding %v, expect: %v, get: %v", src, valueStr, fmt.Sprintf("%T:%v", reciver, reciver))
+		if fmt.Sprintf("%T:%v", receiver, receiver) != valueStr {
+			t.Fatalf("when decoding %v, expect: %v, get: %v", src, valueStr, fmt.Sprintf("%T:%v", receiver, receiver))
 		}
 	}
 	assertValue(`"abc()  _+:'\"\\测试1"`, `string:abc()  _+:'"\测试1`)
@@ -46,16 +46,16 @@ func TestDecoderString(t *testing.T) {
 
 func TestDecoderStringOrNumber(t *testing.T) {
 	assertValue := func(src string, valueStr string) {
-		var reciver any
-		encoder := encoder_go_object.NewGoObjEncoder(&reciver, encoder_go_object.EncodeOption{
+		var receiver any
+		encoder := encoder_go_object.NewGoObjEncoder(&receiver, encoder_go_object.EncodeOption{
 			Sequences: seqtrans.GopherTunnel{ArraysAsSlices: true},
 		})
 		_, err := DecodeSnbtTo([]uint8(src), encoder, DecodeOption{})
 		if err != nil {
 			t.Fatalf("when decoding %v, get error: %v", src, err)
 		}
-		if fmt.Sprintf("%T:%v", reciver, reciver) != valueStr {
-			t.Fatalf("when decoding %v, expect: %v, get: %v", src, valueStr, fmt.Sprintf("%T:%v", reciver, reciver))
+		if fmt.Sprintf("%T:%v", receiver, receiver) != valueStr {
+			t.Fatalf("when decoding %v, expect: %v, get: %v", src, valueStr, fmt.Sprintf("%T:%v", receiver, receiver))
 		}
 	}
 	assertValue(`abc()  _+:'\"\\测试1"`, `string:abc`)
@@ -66,16 +66,16 @@ func TestDecoderStringOrNumber(t *testing.T) {
 
 func TestDecoderCompound(t *testing.T) {
 	assertValue := func(src string, valueStr string) {
-		var reciver any
-		encoder := encoder_go_object.NewGoObjEncoder(&reciver, encoder_go_object.EncodeOption{
+		var receiver any
+		encoder := encoder_go_object.NewGoObjEncoder(&receiver, encoder_go_object.EncodeOption{
 			Sequences: seqtrans.GopherTunnel{ArraysAsSlices: true},
 		})
 		_, err := DecodeSnbtTo([]uint8(src), encoder, DecodeOption{})
 		if err != nil {
 			t.Fatalf("when decoding %v, get error: %v", src, err)
 		}
-		if fmt.Sprintf("%T:%v", reciver, reciver) != valueStr {
-			t.Fatalf("when decoding %v, expect: %v, get: %v", src, valueStr, fmt.Sprintf("%T:%v", reciver, reciver))
+		if fmt.Sprintf("%T:%v", receiver, receiver) != valueStr {
+			t.Fatalf("when decoding %v, expect: %v, get: %v", src, valueStr, fmt.Sprintf("%T:%v", receiver, receiver))
 		}
 	}
 	assertValue(`{}`, `map[string]interface {}:map[]`)
@@ -91,16 +91,16 @@ func TestDecoderCompound(t *testing.T) {
 
 func TestDecoderList(t *testing.T) {
 	assertValue := func(src string, valueStr string) {
-		var reciver any
-		encoder := encoder_go_object.NewGoObjEncoder(&reciver, encoder_go_object.EncodeOption{
+		var receiver any
+		encoder := encoder_go_object.NewGoObjEncoder(&receiver, encoder_go_object.EncodeOption{
 			Sequences: seqtrans.GopherTunnel{ArraysAsSlices: true},
 		})
 		_, err := DecodeSnbtTo([]uint8(src), encoder, DecodeOption{})
 		if err != nil {
 			t.Fatalf("when decoding %v, get error: %v", src, err)
 		}
-		if fmt.Sprintf("%T:%v", reciver, reciver) != valueStr {
-			t.Fatalf("when decoding %v, expect: %v, get: %v", src, valueStr, fmt.Sprintf("%T:%v", reciver, reciver))
+		if fmt.Sprintf("%T:%v", receiver, receiver) != valueStr {
+			t.Fatalf("when decoding %v, expect: %v, get: %v", src, valueStr, fmt.Sprintf("%T:%v", receiver, receiver))
 		}
 	}
 	// assertValue(`[]`, `[]interface {}:[]`)
@@ -111,16 +111,16 @@ func TestDecoderList(t *testing.T) {
 
 func TestDecoder(t *testing.T) {
 	assertValue := func(src string, valueStr string) {
-		var reciver any
-		encoder := encoder_go_object.NewGoObjEncoder(&reciver, encoder_go_object.EncodeOption{
+		var receiver any
+		encoder := encoder_go_object.NewGoObjEncoder(&receiver, encoder_go_object.EncodeOption{
 			Sequences: seqtrans.GopherTunnel{ArraysAsSlices: true},
 		})
 		_, err := DecodeSnbtTo([]uint8(src), encoder, DecodeOption{})
 		if err != nil {
 			t.Fatalf("when decoding %v, get error: %v", src, err)
 		}
-		if fmt.Sprintf("%T:%v", reciver, reciver) != valueStr {
-			t.Fatalf("when decoding %v, expect: %v, get: %v", src, valueStr, fmt.Sprintf("%T:%v", reciver, reciver))
+		if fmt.Sprintf("%T:%v", receiver, receiver) != valueStr {
+			t.Fatalf("when decoding %v, expect: %v, get: %v", src, valueStr, fmt.Sprintf("%T:%v", receiver, receiver))
 		}
 	}
 	// assertValue(`[]`, `[]interface {}:[]`)

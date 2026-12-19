@@ -202,12 +202,7 @@ func (NetworkLittleEndian[W]) WriteInt64(w W, x int64) error {
 	return nil
 }
 
-// WriteString ...
 func (NetworkLittleEndian[W]) WriteString(w W, x string) error {
-	// Netease
-	// if len(x) > maxStringSize {
-	// 	return InvalidStringError{Off: w.off, N: uint(len(x)), Err: errStringTooLong}
-	// }
 	ux := uint32(len(x))
 	for ux >= 0x80 {
 		if err := w.WriteByte(byte(ux) | 0x80); err != nil {

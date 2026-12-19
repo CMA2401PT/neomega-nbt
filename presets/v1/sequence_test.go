@@ -148,8 +148,8 @@ type streamedBytes struct {
 	fallback []byte
 }
 
-func (s *streamedBytes) GetReciver(tag nbt.HighLevelValueType) (target.ValueReciver, error) {
-	return target.ExpandReciver(&s.fallback, tag, target.EncodeOption{})
+func (s *streamedBytes) GetReceiver(tag nbt.HighLevelValueType) (target.ValueReceiver, error) {
+	return target.ExpandReceiver(&s.fallback, tag, target.EncodeOption{})
 }
 func (s *streamedBytes) ConsumeByteArray(length int, read func([]byte) error) (bool, error) {
 	if s.writer == nil {

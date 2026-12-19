@@ -48,52 +48,50 @@ func ReflectKindToHighLevelValueType(kind reflect.Kind, vt func() reflect.Type, 
 	}
 }
 
-func WriteTrivialReflectValue[E nbt.WriteTrivialWithPos](kind reflect.Kind, val reflect.Value, reciver E, vp nbt.ValuePos, intAsInt64 bool) error {
+func WriteTrivialReflectValue[E nbt.WriteTrivialWithPos](kind reflect.Kind, val reflect.Value, receiver E, vp nbt.ValuePos, intAsInt64 bool) error {
 	switch kind {
 	case reflect.Int:
 		if intAsInt64 {
-			return reciver.WriteInt64(int64(val.Int()), vp)
-		} else {
-			return reciver.WriteInt32(int32(val.Int()), vp)
+			return receiver.WriteInt64(int64(val.Int()), vp)
 		}
+		return receiver.WriteInt32(int32(val.Int()), vp)
 	case reflect.Uint:
 		if intAsInt64 {
-			return reciver.WriteInt64(int64(val.Uint()), vp)
-		} else {
-			return reciver.WriteInt32(int32(val.Uint()), vp)
+			return receiver.WriteInt64(int64(val.Uint()), vp)
 		}
+		return receiver.WriteInt32(int32(val.Uint()), vp)
 	case reflect.Int8:
-		return reciver.WriteInt8(int8(val.Int()), vp)
+		return receiver.WriteInt8(int8(val.Int()), vp)
 	case reflect.Uint8:
-		return reciver.WriteInt8(int8(val.Uint()), vp)
+		return receiver.WriteInt8(int8(val.Uint()), vp)
 	case reflect.Bool:
 		if val.Bool() {
-			return reciver.WriteInt8(int8(1), vp)
+			return receiver.WriteInt8(int8(1), vp)
 		}
-		return reciver.WriteInt8(int8(0), vp)
+		return receiver.WriteInt8(int8(0), vp)
 	case reflect.Int16:
-		return reciver.WriteInt16(int16(val.Int()), vp)
+		return receiver.WriteInt16(int16(val.Int()), vp)
 	case reflect.Uint16:
-		return reciver.WriteInt16(int16(val.Uint()), vp)
+		return receiver.WriteInt16(int16(val.Uint()), vp)
 	case reflect.Int32:
-		return reciver.WriteInt32(int32(val.Int()), vp)
+		return receiver.WriteInt32(int32(val.Int()), vp)
 	case reflect.Uint32:
-		return reciver.WriteInt32(int32(val.Uint()), vp)
+		return receiver.WriteInt32(int32(val.Uint()), vp)
 	case reflect.Int64:
-		return reciver.WriteInt64(int64(val.Int()), vp)
+		return receiver.WriteInt64(int64(val.Int()), vp)
 	case reflect.Uint64:
-		return reciver.WriteInt64(int64(val.Uint()), vp)
+		return receiver.WriteInt64(int64(val.Uint()), vp)
 	case reflect.Float32:
-		return reciver.WriteFloat32(float32(val.Float()), vp)
+		return receiver.WriteFloat32(float32(val.Float()), vp)
 	case reflect.Float64:
-		return reciver.WriteFloat64(float64(val.Float()), vp)
+		return receiver.WriteFloat64(float64(val.Float()), vp)
 	case reflect.String:
-		return reciver.WriteString(val.String(), vp)
+		return receiver.WriteString(val.String(), vp)
 	}
 	return fmt.Errorf("not a trivial nbt value: %v", val)
 }
 
-func GetArrayElementWritor(val reflect.Value, reciver nbt.EncoderHighLevel) (
+func getArrayElementWriter(val reflect.Value, receiver nbt.EncoderHighLevel) (
 	et nbt.HighLevelValueType,
 	writeElem func(int) error,
 ) {
@@ -102,7 +100,7 @@ func GetArrayElementWritor(val reflect.Value, reciver nbt.EncoderHighLevel) (
 		it := reflect.New(elemType).Elem().Interface().(DecoderOverride)
 		et = it.GetNBType()
 		writeElem = func(i int) error {
-			return val.Index(i).Interface().(DecoderOverride).DecodeTo(nbt.ValuePosArray, reciver, nil)
+			return val.Index(i).Interface().(DecoderOverride).DecodeTo(nbt.ValuePosArray, receiver, nil)
 		}
 		return
 	}
@@ -115,37 +113,37 @@ func GetArrayElementWritor(val reflect.Value, reciver nbt.EncoderHighLevel) (
 			if val.Index(i).Bool() {
 				value = 1
 			}
-			return reciver.WriteInt8(value, nbt.ValuePosArray)
+			return receiver.WriteInt8(value, nbt.ValuePosArray)
 		}
 	case reflect.Int8:
 		et = nbt.TrivialByte
 		writeElem = func(i int) error {
-			return reciver.WriteInt8(int8(val.Index(i).Int()), nbt.ValuePosArray)
+			return receiver.WriteInt8(int8(val.Index(i).Int()), nbt.ValuePosArray)
 		}
 	case reflect.Uint8:
 		et = nbt.TrivialByte
 		writeElem = func(i int) error {
-			return reciver.WriteInt8(int8(val.Index(i).Uint()), nbt.ValuePosArray)
+			return receiver.WriteInt8(int8(val.Index(i).Uint()), nbt.ValuePosArray)
 		}
 	case reflect.Int32:
 		et = nbt.TrivialInt
 		writeElem = func(i int) error {
-			return reciver.WriteInt32(int32(val.Index(i).Int()), nbt.ValuePosArray)
+			return receiver.WriteInt32(int32(val.Index(i).Int()), nbt.ValuePosArray)
 		}
 	case reflect.Uint32:
 		et = nbt.TrivialInt
 		writeElem = func(i int) error {
-			return reciver.WriteInt32(int32(val.Index(i).Uint()), nbt.ValuePosArray)
+			return receiver.WriteInt32(int32(val.Index(i).Uint()), nbt.ValuePosArray)
 		}
 	case reflect.Int64:
 		et = nbt.TrivialLong
 		writeElem = func(i int) error {
-			return reciver.WriteInt64(int64(val.Index(i).Int()), nbt.ValuePosArray)
+			return receiver.WriteInt64(int64(val.Index(i).Int()), nbt.ValuePosArray)
 		}
 	case reflect.Uint64:
 		et = nbt.TrivialLong
 		writeElem = func(i int) error {
-			return reciver.WriteInt64(int64(val.Index(i).Uint()), nbt.ValuePosArray)
+			return receiver.WriteInt64(int64(val.Index(i).Uint()), nbt.ValuePosArray)
 		}
 	}
 	return

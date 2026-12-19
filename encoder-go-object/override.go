@@ -3,7 +3,7 @@ package encoder_go_object
 import nbt "neomega-nbt"
 
 type EncoderOverride interface {
-	GetReciver(valueType nbt.HighLevelValueType) (ValueReciver, error)
+	GetReceiver(valueType nbt.HighLevelValueType) (ValueReceiver, error)
 }
 
 // 接收一个平凡的数据 v，包括整数，浮点和字符串
@@ -12,17 +12,17 @@ type EncoderOverride interface {
 // 那么其会被转到 int64 并设置 i64
 // 如果是 float32 或 float64，同样会被转到 int64
 // 否则 i64 是0
-type TrivialValReciver func(
+type TrivialValReceiver func(
 	v any,
 	i64 int64,
 ) error
 
-type ValueReciver struct {
+type ValueReceiver struct {
 	// ChildSequences 让显式容器类型为自己的子值选择表示。nil 时继承字段或 preset。
 	ChildSequences SequenceTranslator
 	// 若能接收一个朴素值，应该设置这个
 	// 若不能，则为 nil
-	TrivialValReciver
+	TrivialValReceiver
 	// 若能接收 compound 类型，应该设置这个
 	// 若不能，则为nil
 	CompoundConstructor

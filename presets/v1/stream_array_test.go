@@ -17,8 +17,8 @@ type collectingArray struct {
 	calls int
 }
 
-func (a *collectingArray) GetReciver(nbt.HighLevelValueType) (goencode.ValueReciver, error) {
-	return goencode.ValueReciver{}, nil
+func (a *collectingArray) GetReceiver(nbt.HighLevelValueType) (goencode.ValueReceiver, error) {
+	return goencode.ValueReceiver{}, nil
 }
 func (a *collectingArray) ConsumeByteArray(length int, read func([]byte) error) (bool, error) {
 	a.data = nil

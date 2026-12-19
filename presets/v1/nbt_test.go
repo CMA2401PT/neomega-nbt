@@ -10,7 +10,7 @@ import (
 )
 
 var encodings = []nbt.Encoding{
-	nbt.EncodingLittleEdian, nbt.EncodingBigEdian, nbt.EncodingNetworkLittleEdian,
+	nbt.EncodingLittleEndian, nbt.EncodingBigEndian, nbt.EncodingNetworkLittleEndian,
 }
 
 func TestNBTRoundTrip(t *testing.T) {
@@ -37,7 +37,7 @@ func TestNBTRoundTrip(t *testing.T) {
 						t.Errorf("panic: %v", p)
 					}
 				}()
-				opt := nbt.OptDecodeToNBT{Encoding: encoding, DecodeOption: decoder_go_object.DecodeOption{SortMapKey: true}}
+				opt := nbt.OptEncodeToNBT{Encoding: encoding, DecodeOption: decoder_go_object.DecodeOption{SortMapKey: true}}
 				data, err := nbt.EncodeToNBTBytes(tc.value, opt)
 				if err != nil {
 					t.Fatal(err)
@@ -70,12 +70,12 @@ func TestNBTRoundTrip(t *testing.T) {
 }
 
 func TestNBTToAnyStringList(t *testing.T) {
-	data, err := nbt.EncodeToNBTBytes([]string{"a", "b"}, nbt.OptDecodeToNBT{Encoding: nbt.EncodingLittleEdian})
+	data, err := nbt.EncodeToNBTBytes([]string{"a", "b"}, nbt.OptEncodeToNBT{Encoding: nbt.EncodingLittleEndian})
 	if err != nil {
 		t.Fatal(err)
 	}
 	var out any
-	if err := nbt.DecodeFromNBTBytes(data, &out, nbt.OptDecodeFromNBT{Encoding: nbt.EncodingLittleEdian}); err != nil {
+	if err := nbt.DecodeFromNBTBytes(data, &out, nbt.OptDecodeFromNBT{Encoding: nbt.EncodingLittleEndian}); err != nil {
 		t.Fatal(err)
 	}
 	if !reflect.DeepEqual(out, []string{"a", "b"}) {
